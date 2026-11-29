@@ -1,0 +1,6 @@
+/* Global styles live here, and only here. */
+/* Per-component styles live with that component in src/components/. */
+/* Never put CSS in public/ or next to a post. */
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; line-height: 1.6; margin: 0 auto; max-width: 720px; padding: 2rem 1rem; }
+a { color: inherit; }
