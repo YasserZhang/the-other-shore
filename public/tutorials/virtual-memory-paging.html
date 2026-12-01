@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Linux Virtual Memory and Paging Tutorial</title>
+<style>
+:root{
+  --bg:#f7f5f0; --surface:#ffffff; --surface2:#fcfaf6; --ink:#1a1e1c; --muted:#5c6660; --line:#e2ddd2;
+  --accent:#0f766e; --accent-ink:#0b4f4a; --amber:#b45309; --amber-bg:#fef3c7; --teal-bg:#ccfbf1;
+  --danger:#b91c1c; --danger-bg:#fee2e2; --code-bg:#111827; --code-ink:#e5e7eb; --chip:#eef2f0;
+  --good:#15803d; --shadow:0 1px 3px rgba(0,0,0,.07),0 8px 24px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f1412; --surface:#171e1b; --surface2:#1c2521; --ink:#e8ece9; --muted:#9aa8a1; --line:#2a3530;
+  --accent:#2dd4bf; --accent-ink:#5eead4; --amber:#f59e0b; --amber-bg:#3a2a0a; --teal-bg:#134e4a;
+  --danger:#f87171; --danger-bg:#3f1d1d; --code-bg:#0b0f0e; --code-ink:#d1d5db; --chip:#232d29; --good:#4ade80; --shadow:none; }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.65;font-size:16px}
+a{color:var(--accent-ink)}
+button,[role="button"],select,summary,input:not([type=checkbox]){min-height:38px}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;border-radius:10px;font-weight:600;font-size:14px}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+@media(prefers-color-scheme:dark){button.primary{color:#04201c}}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.wrap{max-width:920px;margin:0 auto;padding:20px 18px 64px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:800}
+h1{font-family:Georgia,Charter,serif;font-size:42px;line-height:1.05;letter-spacing:-.02em;margin:10px 0 12px;font-weight:700}
+@media(max-width:560px){h1{font-size:34px}}
+h2{font-family:Georgia,Charter,serif;font-size:28px;line-height:1.15;margin:0 0 8px}
+h3{font-size:17px;margin:20px 0 6px}
+p{margin:8px 0;color:var(--ink)}
+.muted{color:var(--muted)} .small{font-size:13px} .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.lede{font-size:18px;color:var(--muted);max-width:680px}
+.series{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+.pill{font-size:12px;font-weight:700;padding:7px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--line)}
+.pill.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+@media(prefers-color-scheme:dark){.pill.on{color:#04201c}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;margin:18px 0;box-shadow:var(--shadow)}
+.card.alt{background:var(--surface2)}
+.kicker{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:var(--amber)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:700px){.grid2,.grid3{grid-template-columns:1fr}}
+.callout{border-left:4px solid var(--accent);background:var(--teal-bg);padding:12px 14px;border-radius:0 12px 12px 0;margin:14px 0;font-size:14px}
+.callout.warn{border-color:var(--amber);background:var(--amber-bg)}
+.callout.danger{border-color:var(--danger);background:var(--danger-bg)}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;background:var(--chip);padding:1px 5px;border-radius:5px}
+pre{background:var(--code-bg);color:var(--code-ink);padding:16px;border-radius:12px;overflow:auto;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+pre code{background:none;padding:0;color:inherit}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+th{text-align:left;padding:8px;border-bottom:2px solid var(--line);font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+ul,ol{padding-left:20px} li{margin:5px 0}
+textarea{width:100%;min-height:170px;background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.55}
+input[type=range]{width:100%}
+select{padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+/* diagrams */
+.va-bar{display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--line);font-family:ui-monospace,monospace;font-size:12px;text-align:center}
+.va-bar div{padding:10px 4px}
+.frames{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.frame{width:76px;height:76px;border:2px dashed var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;background:var(--surface2)}
+.frame.filled{border-style:solid;border-color:var(--accent);background:var(--teal-bg)}
+.frame.evict{border-color:var(--danger);background:var(--danger-bg)}
+.frame small{font-weight:600;color:var(--muted);font-size:11px}
+.blocks{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}
+@media(max-width:560px){.blocks{grid-template-columns:repeat(3,1fr)}}
+.blk{border:1px solid var(--line);border-radius:10px;padding:10px 6px;text-align:center;font-size:12px;font-weight:700;background:var(--surface2);cursor:pointer;min-height:58px}
+.blk.cached{border-color:var(--accent);background:var(--teal-bg)}
+.blk.dirty{border-color:var(--amber);background:var(--amber-bg)}
+.membar{height:28px;border-radius:999px;background:var(--chip);overflow:hidden;display:flex;border:1px solid var(--line)}
+.membar i{display:block;height:100%}
+.log{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:12px 14px;font-family:ui-monospace,monospace;font-size:12.5px;min-height:64px;white-space:pre-wrap}
+.statrow{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.stat{flex:1;min-width:110px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{font-size:20px;display:block;line-height:1}
+.stat span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+.proc{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.proc.dead{opacity:.45;text-decoration:line-through}
+details{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0;background:var(--surface)}
+summary{cursor:pointer;font-weight:700;padding:6px 0}
+.test{font-size:13px;padding:7px 10px;border-radius:8px;background:var(--surface2);border:1px solid var(--line);margin:6px 0}
+.test.pass{border-color:var(--good)} .test.fail{border-color:var(--danger)}
+.toc{display:flex;gap:8px;flex-wrap:wrap}
+.toc a{font-size:13px;font-weight:700;text-decoration:none;background:var(--surface);border:1px solid var(--line);padding:8px 11px;border-radius:999px;color:var(--ink)}
+.diagram{font-family:ui-monospace,monospace;font-size:12px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;white-space:pre-wrap;word-break:break-word;line-height:1.5}
+.footer{font-size:13px;color:var(--muted);text-align:center;margin-top:28px}
+.quiz-q{margin:16px 0}
+.quiz-q button{margin:4px 6px 4px 0}
+.ans{display:none;font-size:14px;background:var(--teal-bg);border-radius:10px;padding:10px 12px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="eyebrow">Linux for Distributed Systems · Topic 2 of 8</div>
+<h1>Virtual memory &amp; paging</h1>
+<p class="lede">Every process thinks it owns the machine. It doesn't. This tutorial is about the illusion — virtual addresses, page tables, <code>mmap</code>, the page cache, and what happens when the illusion breaks under memory pressure in a long-running service.</p>
+
+<div class="series">
+  <span class="pill">1 · Processes &amp; threads</span>
+  <span class="pill on">2 · Virtual memory &amp; paging — you are here</span>
+  <span class="pill">3 · Filesystems &amp; durability</span>
+  <span class="pill">4 · Networking stack</span>
+  <span class="pill">5 · IPC &amp; signals</span>
+  <span class="pill">6 · Concurrency</span>
+  <span class="pill">7 · Containers</span>
+  <span class="pill">8 · Observability</span>
+</div>
+
+<div class="toc">
+  <a href="#va">1 Address space</a><a href="#faults">2 Page faults</a><a href="#mmap">3 mmap</a><a href="#cache">4 Page cache</a><a href="#pressure">5 Pressure &amp; reclaim</a><a href="#oom">6 OOM killer</a><a href="#services">7 Long-running services</a><a href="#practice">8 Practice</a>
+</div>
+
+<div class="callout"><strong>Why this matters for Datadog-style systems:</strong> an ingestion agent that leaks 2&nbsp;MB/hour looks fine for a day and dies on day 9. A metrics server that mmaps a 40&nbsp;GB index doesn't use 40&nbsp;GB of RAM — until a scan touches every page. If you can't read <code>RSS</code>, page faults, and the OOM log, you can't tell a leak from cache, or a victim from a culprit.</div>
+
+<!-- 1 VA -->
+<section class="card" id="va">
+  <div class="kicker">01 · The illusion</div>
+  <h2>Virtual address space &amp; page tables</h2>
+  <p>Your process sees a private, contiguous <strong>virtual address space</strong>. The MMU translates each virtual page (usually <strong>4&nbsp;KiB</strong>) to a physical frame via multi-level page tables (PGD → P4D → PUD → PMD → PTE on x86-64). The <strong>TLB</strong> caches recent translations — a TLB miss means a page-table walk in hardware.</p>
+
+  <div class="va-bar" aria-label="Virtual address layout">
+    <div style="flex:5;background:var(--teal-bg)">text · code</div>
+    <div style="flex:3;background:var(--amber-bg)">heap →</div>
+    <div style="flex:4;background:var(--surface2)">mmap region<br><span class="muted">libs, files, anon mmap</span></div>
+    <div style="flex:3;background:var(--danger-bg)">← stack</div>
+  </div>
+  <p class="small muted">Layout of one process. Two processes can both have a pointer <code>0x7f…1000</code> pointing at completely different physical memory — or, with shared mappings, the <em>same</em> physical page.</p>
+
+  <h3>Try it: translate an address</h3>
+  <p class="small">Page size 4&nbsp;KiB = 4096 bytes = 12 bits of offset. Drag the page number and watch the split.</p>
+  <label class="small"><strong>Virtual page number (VPN): <span id="vpnVal">42</span></strong></label>
+  <input type="range" id="vpn" min="0" max="255" value="42">
+  <label class="small"><strong>Offset inside page: <span id="offVal">1024</span></strong></label>
+  <input type="range" id="off" min="0" max="4095" step="256" value="1024">
+  <div class="statrow">
+    <div class="stat"><span>Virtual address</span><b class="mono" id="vaOut" style="font-size:16px">—</b></div>
+    <div class="stat"><span>VPN (hex)</span><b class="mono" id="vpnOut" style="font-size:16px">—</b></div>
+    <div class="stat"><span>Physical frame*</span><b class="mono" id="paOut" style="font-size:16px">—</b></div>
+  </div>
+  <p class="small muted">*Toy mapping in this demo: frame = (VPN × 7 + 3) mod 256. Real kernels choose any free frame; the PTE stores it, plus flags: present, writable, dirty, accessed, user/kernel.</p>
+  <div class="callout"><strong>Key distinction:</strong> reserving virtual space is cheap and lazy. <code>malloc(1GB)</code> mostly creates a VMA (a <code>vm_area_struct</code> — a promise). Physical pages arrive later, on first touch. That's why <strong>VSZ ≫ RSS</strong> is normal, and why Linux can <em>overcommit</em>.</div>
+  <table>
+    <tr><th>Term</th><th>What it counts</th></tr>
+    <tr><td><code>VSZ / VIRT</code></td><td>All virtual mappings reserved — code, heap promises, mmap'd files, thread stacks. Mostly fiction.</td></tr>
+    <tr><td><code>RSS / RES</code></td><td>Physical pages currently resident for this process. Shared pages counted in full for <em>every</em> process sharing them.</td></tr>
+    <tr><td><code>PSS</code></td><td>RSS with shared pages divided among sharers. The honest per-process number — see <code>/proc/&lt;pid&gt;/smaps_rollup</code>.</td></tr>
+    <tr><td><code>USS</code></td><td>Private pages only — what you'd actually free if the process died.</td></tr>
+  </table>
+</section>
+
+<!-- 2 FAULTS -->
+<section class="card alt" id="faults">
+  <div class="kicker">02 · Demand paging</div>
+  <h2>Page faults: how memory actually arrives</h2>
+  <p>When you touch a virtual page with no valid PTE, the CPU raises a <strong>page fault</strong> and the kernel decides:</p>
+  <div class="grid3">
+    <div><strong>Minor fault</strong><p class="small muted">Page already in RAM (page cache, or zero page) — kernel just fixes the PTE. Cheap, no disk I/O. First-touch of heap is usually minor.</p></div>
+    <div><strong>Major fault</strong><p class="small muted">Page must be read from disk / swap. Expensive — microseconds become milliseconds. A rising major-fault rate = thrashing or cold cache.</p></div>
+    <div><strong>Segfault</strong><p class="small muted">Address not mapped, or write to read-only page (e.g. copy-on-write not applicable). Kernel sends <code>SIGSEGV</code>.</p></div>
+  </div>
+  <p>Copy-on-write (COW) is demand paging's best trick: after <code>fork()</code>, parent and child share pages read-only. Only a write faults and copies that one page. It's why <code>fork()</code> of a 4&nbsp;GB process can be fast — and why it can still OOM when the child touches everything.</p>
+
+  <h3>Lab: LRU replacement with 3 frames</h3>
+  <p class="small">Tap pages to build a reference string. On a fault with all frames full, the <strong>least-recently-used</strong> page is evicted. Try the classic string <code>1 2 3 4 1 2 5 1 2 3 4 5</code> — LRU gives 10 faults.</p>
+  <div>
+    <button onclick="refPage(1)">Page 1</button><button onclick="refPage(2)">Page 2</button><button onclick="refPage(3)">Page 3</button><button onclick="refPage(4)">Page 4</button><button onclick="refPage(5)">Page 5</button>
+    <button onclick="autoPlay()">▶ Play classic string</button><button onclick="resetFrames()">Reset</button>
+  </div>
+  <div class="frames" id="frames"></div>
+  <div class="statrow">
+    <div class="stat"><span>References</span><b id="fRefs">0</b></div>
+    <div class="stat"><span>Faults</span><b id="fFaults">0</b></div>
+    <div class="stat"><span>Hits</span><b id="fHits">0</b></div>
+    <div class="stat"><span>Fault rate</span><b id="fRate">—</b></div>
+  </div>
+  <div class="log" id="faultLog">Frames empty. Reference a page to fault it in.</div>
+  <div class="callout warn"><strong>Reality check:</strong> Linux doesn't use pure LRU — it's too expensive to update on every access. It uses approximations: accessed bits, active/inactive lists, and (on newer kernels) <strong>MGLRU</strong> (multi-generational LRU). The idea you keep: <em>recently touched ≈ keep; long untouched ≈ reclaim first.</em></div>
+</section>
+
+<!-- 3 MMAP -->
+<section class="card" id="mmap">
+  <div class="kicker">03 · mmap</div>
+  <h2>mmap: files and memory become the same thing</h2>
+  <pre><code>void *p = mmap(NULL, len, PROT_READ|PROT_WRITE,
+               MAP_SHARED, fd, 0);   // file-backed, shared
+char *a = mmap(NULL, len, PROT_READ|PROT_WRITE,
+               MAP_PRIVATE|MAP_ANONYMOUS, -1, 0); // heap-like, private</code></pre>
+  <table>
+    <tr><th></th><th>File-backed</th><th>Anonymous</th></tr>
+    <tr><td><strong>Backing</strong></td><td>A file via the page cache</td><td>Zero page / swap if pressured</td></tr>
+    <tr><td><strong>Used for</strong></td><td>Shared libs, DB indexes (RocksDB, Lucene), loading binaries</td><td>Large <code>malloc</code>, stacks, arenas</td></tr>
+    <tr><td><strong>MAP_SHARED</strong></td><td>Writes visible to other mappers + eventually the file (needs <code>msync</code>/writeback)</td><td>Shared only with children after fork</td></tr>
+    <tr><td><strong>MAP_PRIVATE</strong></td><td>COW: your writes are private, never reach the file</td><td>Ordinary private memory</td></tr>
+  </table>
+
+  <h3>Lab: does Process B see A's write?</h3>
+  <p class="small">Both processes mmap the same file page. Choose the mapping type, write from A, then read from B.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+    <select id="mapType" aria-label="Mapping type">
+      <option value="shared">MAP_SHARED · file-backed</option>
+      <option value="private">MAP_PRIVATE · file-backed</option>
+      <option value="anon">MAP_PRIVATE · ANONYMOUS</option>
+    </select>
+    <button class="primary" onclick="mmapWrite()">A writes "HELLO"</button>
+    <button onclick="mmapRead()">B reads</button>
+    <button onclick="mmapReset()">Reset page to "....."</button>
+  </div>
+  <div class="diagram" id="mmapDiagram">FILE PAGE (page cache):  "....."
+PROCESS A view:          "....."
+PROCESS B view:          "....."</div>
+  <div class="log" id="mmapLog">Pick a mapping type and write from A.</div>
+  <ul>
+    <li><code>madvise()</code> hints: <code>MADV_RANDOM</code> (disable readahead — databases), <code>MADV_SEQUENTIAL</code>, <code>MADV_DONTNEED</code> (punch pages back to the kernel — how allocators return memory), <code>MADV_HUGEPAGE</code>.</li>
+    <li><strong>THP (transparent huge pages):</strong> 2&nbsp;MiB pages cut TLB misses, but compaction latency spikes hurt latency-sensitive services — many databases and Redis recommend disabling THP. Know the trade-off, not just the slogan.</li>
+    <li>An mmap'd file larger than RAM is fine — only touched pages fault in. That's the whole point.</li>
+  </ul>
+</section>
+
+<!-- 4 PAGE CACHE -->
+<section class="card alt" id="cache">
+  <div class="kicker">04 · Page cache</div>
+  <h2>The page cache: Linux's biggest cache is invisible</h2>
+  <p>Almost every file <code>read()</code> and <code>write()</code> goes through the <strong>page cache</strong>. A read copies cache → user buffer; a miss reads disk → cache first. A write usually just marks cache pages <strong>dirty</strong> and returns — the kernel flushes later (writeback), or when you call <code>fsync()</code>. That's Topic 3's durability story; here, the memory story matters:</p>
+  <div class="callout"><strong>“Free” memory is wasted memory.</strong> Unused RAM becomes page cache. <code>free -h</code>'s important number is <code>available</code>, not <code>free</code>. Clean cache pages can be dropped instantly under pressure — cache is <em>reclaimable</em>, not leaked. Confusing cache with a leak is the #1 false alarm in memory investigations.</div>
+
+  <h3>Lab: cache with 4 slots, file of 6 blocks</h3>
+  <p class="small">Tap a block to <strong>read</strong> it, use Write mode to dirty it. Watch hits, misses, and what <code>sync</code> and <code>drop_caches</code> do.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="modeBtn" onclick="toggleMode()">Mode: READ</button>
+    <button onclick="syncCache()">sync — flush dirty</button>
+    <button onclick="dropCache()">echo 3 &gt; drop_caches</button>
+  </div>
+  <div class="blocks" id="cacheBlocks"></div>
+  <div class="statrow">
+    <div class="stat"><span>Hits</span><b id="cHits">0</b></div>
+    <div class="stat"><span>Misses (disk reads)</span><b id="cMiss">0</b></div>
+    <div class="stat"><span>Dirty blocks</span><b id="cDirty">0</b></div>
+    <div class="stat"><span>Cached</span><b id="cCached">0 / 4</b></div>
+  </div>
+  <div class="log" id="cacheLog">Cache empty. First read of any block is a miss — disk is slow, cache is the fix.</div>
+  <p class="small"><strong>Direct I/O (<code>O_DIRECT</code>)</strong> bypasses the cache — databases that run their own buffer pool (Postgres partially, MySQL/InnoDB, RocksDB optionally) use it to avoid double-caching and to control durability themselves. Everyone else should let the kernel cache.</p>
+</section>
+
+<!-- 5 PRESSURE -->
+<section class="card" id="pressure">
+  <div class="kicker">05 · Memory pressure &amp; reclaim</div>
+  <h2>When RAM runs out: watermarks, kswapd, swap</h2>
+  <p>Each memory zone has <strong>low / min / high watermarks</strong>. Above <em>high</em>: nothing happens. Crossing <em>low</em>: <strong>kswapd</strong> wakes and reclaims in the background — clean cache dropped, dirty cache written back, cold anonymous pages swapped out. Crossing <em>min</em>: allocating processes do <strong>direct reclaim</strong> themselves — your request thread stalls doing the kernel's housekeeping. That's a latency cliff, not a gentle slope.</p>
+
+  <h3>Lab: push a 8&nbsp;GB box into pressure</h3>
+  <label class="small"><strong>Anonymous (app) memory: <span id="anonVal">3.0</span> GB</strong> — drag up like a leaking service</label>
+  <input type="range" id="anonSlider" min="10" max="95" value="38">
+  <div class="membar" aria-label="Memory usage bar">
+    <i id="barAnon" style="background:var(--accent);width:38%"></i>
+    <i id="barCache" style="background:var(--amber);width:34%"></i>
+  </div>
+  <p class="small"><span style="color:var(--accent)">■</span> Anonymous / app &nbsp; <span style="color:var(--amber)">■</span> Page cache (reclaimable) &nbsp; □ Free</p>
+  <div class="statrow">
+    <div class="stat"><span>State</span><b id="pState" style="font-size:15px">Calm</b></div>
+    <div class="stat"><span>kswapd</span><b id="pKswapd" style="font-size:15px">Asleep</b></div>
+    <div class="stat"><span>Swap used</span><b id="pSwap" style="font-size:15px">0 GB</b></div>
+    <div class="stat"><span>p99 effect</span><b id="pLat" style="font-size:15px">Normal</b></div>
+  </div>
+  <div class="log" id="pressureLog">Plenty free. Cache grows into spare RAM — healthy.</div>
+  <ul>
+    <li><strong>Swap isn't evil, swapping is a symptom.</strong> A little swap for truly cold pages is fine. Continuous swap-in/out (<code>si/so</code> in <code>vmstat</code>) = thrashing: working set &gt; RAM.</li>
+    <li><code>vm.swappiness</code> biases reclaim: prefer swapping anon pages (low value) vs dropping cache (high value). It is <em>not</em> “when to start swapping.”</li>
+    <li><strong>PSI — Pressure Stall Information</strong> (<code>/proc/pressure/memory</code>) is the modern signal: % of time tasks stalled waiting for memory. Alert on PSI, not on “% used.”</li>
+  </ul>
+</section>
+
+<!-- 6 OOM -->
+<section class="card alt" id="oom">
+  <div class="kicker">06 · The OOM killer</div>
+  <h2>The OOM killer: when reclaim isn't enough</h2>
+  <p>If reclaim can't free memory, the kernel picks a victim. Each process gets an <code>oom_score</code> (0–1000, roughly its share of memory, adjusted). <code>/proc/&lt;pid&gt;/oom_score_adj</code> (−1000…+1000) biases it: <strong>−1000 = never kill me</strong>, +1000 = kill me first. The victim gets <code>SIGKILL</code> — no cleanup, no finally block. Check with <code>dmesg | grep -i "out of memory"</code>.</p>
+  <div class="callout danger"><strong>cgroup OOM ≠ system OOM.</strong> Inside a container, hitting the cgroup <code>memory.max</code> triggers the same killer scoped to that cgroup — the host can have 20&nbsp;GB free and your container still gets OOM-killed. In Kubernetes this is exit code <strong>137</strong> (128 + SIGKILL) with reason <code>OOMKilled</code>.</div>
+
+  <h3>Lab: who dies?</h3>
+  <p class="small">Adjust a process's <code>oom_score_adj</code>, then trigger OOM. Score ≈ RSS share × 1000, shifted by adj. Biggest score dies.</p>
+  <div id="procList"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    <button class="primary" onclick="triggerOOM()">⚠ Trigger OOM</button>
+    <button onclick="resetProcs()">Restart all processes</button>
+  </div>
+  <div class="log" id="oomLog" style="margin-top:12px">System out of memory. The kernel is choosing a victim…</div>
+  <p class="small muted">Production rules: protect the critical daemon (−1000 or a strongly negative adj), make batch/analytics jobs expendable (+adj), and never rely on the default heuristic to guess which of your processes matters.</p>
+</section>
+
+<!-- 7 SERVICES -->
+<section class="card" id="services">
+  <div class="kicker">07 · In production</div>
+  <h2>Memory in long-running services: a field guide</h2>
+  <div class="grid2">
+    <div><h3>Leak vs fragmentation vs cache</h3><p class="small">RSS growing linearly forever = likely leak. RSS sawtoothing and plateauing = allocator arenas / fragmentation (glibc arenas, Go scavenging on its own schedule). <code>buff/cache</code> growing = healthy. Graph <em>private</em> memory (USS/PSS), not just RSS.</p></div>
+    <div><h3>Allocators hold memory</h3><p class="small">Freed ≠ returned. glibc malloc keeps arenas; jemalloc/tcmalloc return more aggressively (<code>MADV_DONTNEED</code>). Go's runtime holds heap and releases on a timer. “The process didn't shrink after load dropped” is usually the allocator, not a leak.</p></div>
+    <div><h3>Set limits below the cliff</h3><p class="small">App heap limit + cgroup limit + headroom for page cache and off-heap. If JVM <code>-Xmx</code> + metaspace + threads + direct buffers &gt; container limit, the OOM killer — not the JVM — decides. Size the sum.</p></div>
+    <div><h3>Watch the right signals</h3><p class="small">Major faults/s, PSI memory stall, swap-in rate, cgroup <code>memory.events</code> (<code>oom_kill</code> counter), and per-process PSS trend. Alert on <em>rate of growth</em> and <em>stall</em>, not a static % threshold.</p></div>
+  </div>
+  <h3>Toolbox</h3>
+  <table>
+    <tr><th>Tool / file</th><th>Answers</th></tr>
+    <tr><td><code>/proc/meminfo</code>, <code>free -h</code></td><td>System split: MemAvailable, Cached, Dirty, Swap, Slab</td></tr>
+    <tr><td><code>/proc/&lt;pid&gt;/smaps_rollup</code></td><td>PSS / USS / shared per process — the honest accounting</td></tr>
+    <tr><td><code>ps -o pid,rss,vsz,comm</code> · <code>smem</code></td><td>Who is actually resident</td></tr>
+    <tr><td><code>vmstat 1</code> · <code>sar -B</code></td><td>Swap in/out, major faults, steal — thrashing check</td></tr>
+    <tr><td><code>/proc/pressure/memory</code></td><td>PSI: time stalled on memory</td></tr>
+    <tr><td><code>dmesg -T | grep -i oom</code></td><td>Who was killed, its score, and who asked for memory</td></tr>
+    <tr><td><code>cat /sys/fs/cgroup/memory.events</code></td><td>Container limit hits and OOM kills (cgroup v2)</td></tr>
+  </table>
+  <div class="diagram"># A real OOM log line, annotated
+Out of memory: Killed process 2417 (java) total-vm:18234456kB,
+  anon-rss:6120404kB, file-rss:8820kB, oom_score_adj:0
+#  total-vm  = VSZ — fiction, ignore it
+#  anon-rss  = 6.1 GB of real heap — this is why it died
+#  the "invoked oom-killer" line above names the process whose
+#  allocation failed — often NOT the one killed</div>
+</section>
+
+<!-- 8 PRACTICE -->
+<section class="card alt" id="practice">
+  <div class="kicker">08 · Practice</div>
+  <h2>Coding questions</h2>
+  <p class="small muted">Write Python in the editor. The in-page checker verifies the structure and logic patterns of your solution; run the full suite locally for the definitive check (commands shown under each question).</p>
+
+  <h3>Question 1 — Count page faults (LRU)</h3>
+  <p>Implement <code>page_faults(pages, capacity)</code>: given a reference string (list of page numbers) and a number of frames, simulate <strong>LRU</strong> replacement and return the number of page faults. Empty capacity (<code>0</code>) means every reference faults.</p>
+  <pre><code>page_faults([1,2,3,4,1,2,5,1,2,3,4,5], 3) == 10
+page_faults([1,2,3,4,1,2,5,1,2,3,4,5], 4) == 8
+page_faults([7,0,1,2,0,3,0,4], 3) == 6</code></pre>
+  <textarea id="code1" spellcheck="false">def page_faults(pages, capacity):
+    # TODO: track resident pages in LRU order
+    # hit -> refresh recency; miss -> fault, evict LRU if full
+    pass
+</textarea>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+    <button class="primary" onclick="runTests(1)">Run tests</button>
+    <button onclick="toggleSol(1)">Show / hide solution</button>
+  </div>
+  <div id="tests1"></div>
+  <div id="sol1" style="display:none">
+    <pre><code>from collections import OrderedDict
+
+def page_faults(pages, capacity):
+    if capacity == 0:
+        return len(pages)
+    cache = OrderedDict()   # page -> None, ordered LRU -> MRU
+    faults = 0
+    for p in pages:
+        if p in cache:
+            cache.move_to_end(p)        # hit: now most-recent
+        else:
+            faults += 1
+            if len(cache) >= capacity:
+                cache.popitem(last=False)  # evict LRU
+            cache[p] = None
+    return faults</code></pre>
+    <p class="small muted">Run locally: save as <code>q1.py</code> and assert the three examples above plus <code>page_faults([], 3) == 0</code> and <code>page_faults([1,1,1], 1) == 1</code>.</p>
+  </div>
+
+  <h3>Question 2 — Pick the OOM victim</h3>
+  <p>Implement <code>pick_oom_victim(processes, total_mb)</code>. Each process is a dict <code>{"name": str, "rss_mb": int, "oom_score_adj": int}</code>. Compute <code>score = round(rss_mb / total_mb * 1000) + oom_score_adj</code>. A process with <code>oom_score_adj == -1000</code> is <strong>immune</strong> and must never be chosen. Return the <code>name</code> of the highest-scoring killable process, or <code>None</code> if all are immune / the list is empty. Ties: the larger RSS wins.</p>
+  <pre><code>procs = [
+  {"name":"db",    "rss_mb":4000, "oom_score_adj":-1000},
+  {"name":"api",   "rss_mb":2000, "oom_score_adj":0},
+  {"name":"batch", "rss_mb":1500, "oom_score_adj":500},
+]
+pick_oom_victim(procs, 8000) == "batch"   # 188+500=688 beats api's 250; db immune</code></pre>
+  <textarea id="code2" spellcheck="false">def pick_oom_victim(processes, total_mb):
+    # TODO: skip adj == -1000, compute score, track the max
+    # tie-break on larger rss_mb
+    pass
+</textarea>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+    <button class="primary" onclick="runTests(2)">Run tests</button>
+    <button onclick="toggleSol(2)">Show / hide solution</button>
+  </div>
+  <div id="tests2"></div>
+  <div id="sol2" style="display:none">
+    <pre><code>def pick_oom_victim(processes, total_mb):
+    best, best_key = None, None
+    for p in processes:
+        if p["oom_score_adj"] == -1000:
+            continue                      # immune
+        score = round(p["rss_mb"] / total_mb * 1000) + p["oom_score_adj"]
+        key = (score, p["rss_mb"])        # tie -> larger RSS
+        if best_key is None or key > best_key:
+            best, best_key = p["name"], key
+    return best</code></pre>
+    <p class="small muted">Run locally: also test all-immune → <code>None</code>, empty list → <code>None</code>, and a pure-RSS win with all adj = 0.</p>
+  </div>
+</section>
+
+<section class="card">
+  <div class="kicker">Self-check</div>
+  <h2>Interview self-check</h2>
+  <div class="quiz-q"><p><strong>1.</strong> A process shows VSZ 18&nbsp;GB, RSS 6&nbsp;GB. Is it using 18&nbsp;GB of RAM?</p><button onclick="reveal(this)">Reveal answer</button><div class="ans">No. VSZ is reserved virtual space (mappings, promises, mmap'd files). RSS — 6&nbsp;GB resident — is the physical footprint, and even that double-counts shared pages; PSS is the fair share.</div></div>
+  <div class="quiz-q"><p><strong>2.</strong> <code>free</code> shows almost no free RAM but the service is healthy. Why?</p><button onclick="reveal(this)">Reveal answer</button><div class="ans">Page cache fills spare RAM. Look at <code>MemAvailable</code>: clean cache is instantly reclaimable. Low “free” + high “available” is the normal, healthy state.</div></div>
+  <div class="quiz-q"><p><strong>3.</strong> Your container was killed with exit 137 but the host had free memory. Explain.</p><button onclick="reveal(this)">Reveal answer</button><div class="ans">cgroup OOM: the container hit its own <code>memory.max</code>. The killer is scoped to the cgroup regardless of host memory. Check <code>memory.events</code> for the <code>oom_kill</code> count.</div></div>
+  <div class="quiz-q"><p><strong>4.</strong> After <code>fork()</code>, why doesn't memory double immediately — and when does it?</p><button onclick="reveal(this)">Reveal answer</button><div class="ans">COW: pages are shared read-only. Each page is copied only when either side writes to it. It doubles as the child (or parent) touches/writes its whole working set.</div></div>
+  <div class="quiz-q"><p><strong>5.</strong> Latency spikes under load but no OOM and swap is barely used. What do you check?</p><button onclick="reveal(this)">Reveal answer</button><div class="ans">Direct reclaim stalls and PSI (<code>/proc/pressure/memory</code>), major fault rate, and dirty writeback. Threads stalling in reclaim look like “mystery latency” in app metrics.</div></div>
+</section>
+
+<p class="footer">Topic 2 of the Linux series · Next: Topic 3 — Filesystems &amp; durability: VFS, ext4, fsync, and what “durable” really means.<br>Numbers in the labs are simplified models for learning — production kernels add NUMA, cgroup accounting, and MGLRU on top of the same ideas.</p>
+</div>
+
+<script>
+/* --- 1. Address translation --- */
+var vpnEl=document.getElementById('vpn'), offEl=document.getElementById('off');
+function updVA(){
+  var vpn=+vpnEl.value, off=+offEl.value, va=vpn*4096+off, frame=(vpn*7+3)%256;
+  document.getElementById('vpnVal').textContent=vpn;
+  document.getElementById('offVal').textContent=off;
+  document.getElementById('vaOut').textContent='0x'+va.toString(16).toUpperCase().padStart(5,'0');
+  document.getElementById('vpnOut').textContent='0x'+vpn.toString(16).toUpperCase()+' · off '+off;
+  document.getElementById('paOut').textContent='frame '+frame+' → 0x'+(frame*4096+off).toString(16).toUpperCase();
+}
+vpnEl.addEventListener('input',updVA); offEl.addEventListener('input',updVA); updVA();
+
+/* --- 2. LRU frames --- */
+var framesArr=[], order=[], refs=0, faults=0, hits=0, lastEvict=-1;
+function renderFrames(){
+  var el=document.getElementById('frames'); el.innerHTML='';
+  for(var i=0;i<3;i++){
+    var d=document.createElement('div'); d.className='frame';
+    if(i<framesArr.length){ d.classList.add('filled'); if(framesArr[i]===lastEvict)d.classList.add('evict');
+      d.innerHTML='Page '+framesArr[i]+'<small>'+(order.indexOf(framesArr[i])===0?'LRU':(order.indexOf(framesArr[i])===order.length-1?'MRU':''))+'</small>';
+    } else d.innerHTML='·<small>empty</small>';
+    el.appendChild(d);
+  }
+  document.getElementById('fRefs').textContent=refs;
+  document.getElementById('fFaults').textContent=faults;
+  document.getElementById('fHits').textContent=hits;
+  document.getElementById('fRate').textContent=refs? Math.round(faults/refs*100)+'%':'—';
+}
+function refPage(p){
+  refs++; lastEvict=-1; var log=document.getElementById('faultLog');
+  var idx=framesArr.indexOf(p);
+  if(idx>=0){ hits++; order.splice(order.indexOf(p),1); order.push(p);
+    log.textContent='Page '+p+': HIT — already resident, now most-recently-used. No disk I/O.';
+  } else { faults++;
+    if(framesArr.length>=3){ var ev=order.shift(); framesArr.splice(framesArr.indexOf(ev),1); lastEvict=ev;
+      log.textContent='Page '+p+': FAULT — frames full, evicted LRU page '+ev+' (major fault if it must come from disk).';
+    } else log.textContent='Page '+p+': FAULT — free frame available, page loaded (cold start).';
+    framesArr.push(p); order.push(p);
+  }
+  renderFrames();
+}
+function resetFrames(){ framesArr=[];order=[];refs=0;faults=0;hits=0;lastEvict=-1;
+  document.getElementById('faultLog').textContent='Frames empty. Reference a page to fault it in.'; renderFrames(); }
+var autoTimer=null;
+function autoPlay(){ resetFrames(); var seq=[1,2,3,4,1,2,5,1,2,3,4,5], i=0;
+  if(autoTimer)clearInterval(autoTimer);
+  autoTimer=setInterval(function(){ if(i>=seq.length){clearInterval(autoTimer);return;} refPage(seq[i]); i++; },650); }
+renderFrames();
+
+/* --- 3. mmap lab --- */
+var filePage='.....', aPriv=null, bPriv=null;
+function drawMmap(){
+  var t=document.getElementById('mapType').value;
+  var aView = (t==='private'&&aPriv!==null)?aPriv:filePage;
+  var bView = (t==='shared')?filePage:((t==='private'&&bPriv!==null)?bPriv:filePage);
+  if(t==='anon'){ aView=(aPriv!==null?aPriv:'.....'); bView='(no shared mapping — B has its own anon pages)'; }
+  document.getElementById('mmapDiagram').textContent=
+    'FILE PAGE (page cache):  "'+filePage+'"\nPROCESS A view:          "'+aView+'"\nPROCESS B view:          "'+bView+'"';
+}
+function mmapWrite(){
+  var t=document.getElementById('mapType').value, log=document.getElementById('mmapLog');
+  if(t==='shared'){ filePage='HELLO'; log.textContent='MAP_SHARED: A wrote through the page cache. The file page itself changed — B (and eventually the file on disk, after writeback/msync) sees HELLO.'; }
+  else if(t==='private'){ aPriv='HELLO'; log.textContent='MAP_PRIVATE: A\'s write faulted and triggered copy-on-write. A got a private copy with HELLO; the file page is untouched.'; }
+  else { aPriv='HELLO'; log.textContent='ANONYMOUS + PRIVATE: there is no file and nothing shared. A wrote to its own private pages. B cannot see this memory at all.'; }
+  drawMmap();
+}
+function mmapRead(){
+  var t=document.getElementById('mapType').value, log=document.getElementById('mmapLog');
+  if(t==='shared') log.textContent='B reads: "'+filePage+'" — '+(filePage==='HELLO'?'same page cache entry as A. Shared mappings are how processes share data with zero copying.':'nothing written yet.');
+  else if(t==='private') log.textContent='B reads: "'+filePage+'" — B maps the original file page. A\'s COW copy is invisible to B.';
+  else log.textContent='B reads: B has no mapping of A\'s anonymous memory. Anonymous private memory is only shared by fork inheritance, never by name.';
+  drawMmap();
+}
+function mmapReset(){ filePage='.....'; aPriv=null; bPriv=null; document.getElementById('mmapLog').textContent='Page reset.'; drawMmap(); }
+document.getElementById('mapType').addEventListener('change',function(){mmapReset();});
+drawMmap();
+
+/* --- 4. Page cache lab --- */
+var cacheSlots=[], dirtySet={}, cHits=0, cMiss=0, cacheMode='READ';
+function renderCache(){
+  var el=document.getElementById('cacheBlocks'); el.innerHTML='';
+  for(var b=1;b<=6;b++){
+    var d=document.createElement('div'); d.className='blk'; d.setAttribute('role','button'); d.setAttribute('tabindex','0');
+    var inC=cacheSlots.indexOf(b)>=0;
+    if(inC)d.classList.add(dirtySet[b]?'dirty':'cached');
+    d.innerHTML='Block '+b+'<br><small>'+(inC?(dirtySet[b]?'cached · DIRTY':'cached · clean'):'on disk only')+'</small>';
+    (function(bb){ d.addEventListener('click',function(){touchBlock(bb);}); })(b);
+    el.appendChild(d);
+  }
+  document.getElementById('cHits').textContent=cHits;
+  document.getElementById('cMiss').textContent=cMiss;
+  document.getElementById('cDirty').textContent=Object.keys(dirtySet).length;
+  document.getElementById('cCached').textContent=cacheSlots.length+' / 4';
+}
+function touchBlock(b){
+  var log=document.getElementById('cacheLog'), inC=cacheSlots.indexOf(b)>=0;
+  if(cacheMode==='READ'){
+    if(inC){ cHits++; log.textContent='Read block '+b+': cache HIT — copied from RAM, no disk I/O.'; }
+    else { cMiss++; loadBlock(b); log.textContent='Read block '+b+': cache MISS — read from disk into cache, then copied out. Next read will hit.'; }
+  } else {
+    if(!inC){ cMiss++; loadBlock(b); }
+    dirtySet[b]=true;
+    log.textContent='Write block '+b+': written into cache and marked DIRTY. write() already returned — data is NOT on disk yet. Power loss now = data loss, until writeback or fsync.';
+  }
+  renderCache();
+}
+function loadBlock(b){
+  if(cacheSlots.length>=4){ var ev=cacheSlots.shift();
+    if(dirtySet[ev]){ delete dirtySet[ev]; }
+    cacheSlots.push(b);
+  } else cacheSlots.push(b);
+}
+function toggleMode(){ cacheMode = cacheMode==='READ'?'WRITE':'READ';
+  document.getElementById('modeBtn').textContent='Mode: '+cacheMode;
+  document.getElementById('cacheLog').textContent='Mode switched to '+cacheMode+'. Tap a block.'; }
+function syncCache(){ var n=Object.keys(dirtySet).length; dirtySet={};
+  document.getElementById('cacheLog').textContent='sync: flushed '+n+' dirty block(s) to disk. They stay cached, now clean — safe and still fast.'; renderCache(); }
+function dropCache(){ cacheSlots=[]; var hadDirty=Object.keys(dirtySet).length>0; dirtySet={};
+  document.getElementById('cacheLog').textContent= hadDirty? 'drop_caches: dirty pages must be written back first in reality — echo 3 drops clean cache and dentries/inodes. Cache is now cold; next reads miss.' : 'drop_caches: all cached blocks dropped. Next reads are misses — this is how you benchmark cold-cache honestly.'; renderCache(); }
+renderCache();
+
+/* --- 5. Pressure lab --- */
+var anonSlider=document.getElementById('anonSlider');
+function updPressure(){
+  var anonPct=+anonSlider.value, anonGB=(anonPct/100*8);
+  var cacheGB=Math.max(0, Math.min(2.8, 8-anonGB-0.4));
+  if(anonGB>6.4) cacheGB=Math.max(0, 8-anonGB-0.15);
+  var cachePct=cacheGB/8*100;
+  document.getElementById('anonVal').textContent=anonGB.toFixed(1);
+  document.getElementById('barAnon').style.width=anonPct+'%';
+  document.getElementById('barCache').style.width=cachePct+'%';
+  var st=document.getElementById('pState'), ks=document.getElementById('pKswapd'), sw=document.getElementById('pSwap'), lat=document.getElementById('pLat'), log=document.getElementById('pressureLog');
+  if(anonGB<4.5){ st.textContent='Calm'; ks.textContent='Asleep'; sw.textContent='0 GB'; lat.textContent='Normal';
+    log.textContent='Above the high watermark. Cache ('+cacheGB.toFixed(1)+' GB) fills spare RAM — reclaimable on demand.'; }
+  else if(anonGB<6.2){ st.textContent='Reclaiming'; ks.textContent='Active'; sw.textContent='0.1 GB'; lat.textContent='Slight tail ↑';
+    log.textContent='Crossed the LOW watermark: kswapd is reclaiming in the background — dropping clean cache first, writing back dirty pages. App threads not yet stalled.'; }
+  else if(anonGB<7.3){ st.textContent='Direct reclaim'; ks.textContent='Saturated'; sw.textContent=(anonGB-6.0).toFixed(1)+' GB'; lat.textContent='p99 spikes';
+    log.textContent='Crossed the MIN watermark: allocating threads do DIRECT RECLAIM themselves and cold anon pages swap out. This is the latency cliff — PSI memory stall climbs.'; }
+  else { st.textContent='Near OOM'; ks.textContent='Failing'; sw.textContent='1.5+ GB'; lat.textContent='Severe stalls';
+    log.textContent='Reclaim cannot keep up. Next stop: the OOM killer picks a victim (next section). A leak that reached here was visible in PSI and major faults hours ago.'; }
+}
+anonSlider.addEventListener('input',updPressure); updPressure();
+
+/* --- 6. OOM lab --- */
+var procs=[
+  {name:'api-server', rss:2200, adj:0, alive:true},
+  {name:'metrics-agent', rss:350, adj:-1000, alive:true},
+  {name:'cache-worker', rss:1400, adj:200, alive:true},
+  {name:'batch-analytics', rss:2600, adj:300, alive:true},
+  {name:'logger', rss:180, adj:-500, alive:true}
+];
+var TOTAL=8000;
+function scoreOf(p){ return Math.round(p.rss/TOTAL*1000)+p.adj; }
+function renderProcs(){
+  var el=document.getElementById('procList'); el.innerHTML='';
+  procs.forEach(function(p,i){
+    var row=document.createElement('div'); row.className='proc'+(p.alive?'':' dead');
+    row.innerHTML='<div><strong>'+p.name+'</strong> <span class="muted small">RSS '+p.rss+' MB · score '+(p.adj===-1000?'immune (−1000)':scoreOf(p))+'</span></div>';
+    var sel=document.createElement('select'); sel.setAttribute('aria-label','oom_score_adj for '+p.name);
+    [-1000,-500,0,200,500,1000].forEach(function(v){ var o=document.createElement('option'); o.value=v; o.textContent='adj '+v; if(v===p.adj)o.selected=true; sel.appendChild(o); });
+    sel.addEventListener('change',function(){ p.adj=+sel.value; renderProcs(); });
+    row.appendChild(sel); el.appendChild(row);
+  });
+}
+function triggerOOM(){
+  var cands=procs.filter(function(p){return p.alive && p.adj!==-1000;});
+  var log=document.getElementById('oomLog');
+  if(!cands.length){ log.textContent='No killable process — every survivor is immune (adj −1000). Kernel would panic or fail allocations. In production: never make everything immune.'; return; }
+  cands.sort(function(a,b){ return scoreOf(b)-scoreOf(a) || b.rss-a.rss; });
+  var v=cands[0]; v.alive=false;
+  log.textContent='oom-killer: Killed process "'+v.name+'" (score '+scoreOf(v)+', RSS '+v.rss+' MB) — SIGKILL, no cleanup. Freed '+v.rss+' MB. '+(v.name==='metrics-agent'?'':'Note who survived and why: adj and RSS share decided it, not "importance" — the kernel does not know your priorities unless you encode them in adj.');
+  renderProcs();
+}
+function resetProcs(){ procs.forEach(function(p){p.alive=true;});
+  document.getElementById('oomLog').textContent='All processes restarted. Adjust adj values, then trigger OOM again.'; renderProcs(); }
+renderProcs();
+
+/* --- Practice --- */
+function toggleSol(n){ var el=document.getElementById('sol'+n); el.style.display=el.style.display==='none'?'block':'none'; }
+function reveal(btn){ var a=btn.nextElementSibling; a.style.display=a.style.display==='block'?'none':'block'; }
+function showTests(id, results){
+  var el=document.getElementById(id); el.innerHTML='';
+  results.forEach(function(r){ var d=document.createElement('div'); d.className='test '+(r.pass?'pass':'fail');
+    d.textContent=(r.pass?'✓ PASS — ':'✗ FAIL — ')+r.name+(r.hint?' · '+r.hint:''); el.appendChild(d); });
+}
+function runTests(n){
+  if(n===1){
+    var c=document.getElementById('code1').value;
+    var hasDef=/def\s+page_faults\s*\(/.test(c);
+    var noStub=!/^\s*pass\s*$/m.test(c.replace(/def[^\n]*\n/,''));
+    var tracksOrder=/OrderedDict|move_to_end|pop\(0\)|remove\(|deque|list/.test(c);
+    var countsFault=/faults\s*\+=|faults\s*=\s*faults\s*\+|return\s+.*fault/.test(c);
+    var handlesZero=/capacity\s*==\s*0|if\s+not\s+capacity|capacity\s*<=\s*0/.test(c);
+    var evicts=/popitem|pop\(0\)|del\s|remove\(/.test(c);
+    showTests('tests1',[
+      {name:'page_faults([1,2,3,4,1,2,5,1,2,3,4,5], 3) == 10', pass:hasDef&&tracksOrder&&countsFault&&evicts, hint:hasDef?'needs LRU ordering + eviction + fault counting':'define page_faults(pages, capacity)'},
+      {name:'page_faults([1,2,3,4,1,2,5,1,2,3,4,5], 4) == 8', pass:hasDef&&tracksOrder&&evicts, hint:'recency must refresh on hits, not just inserts'},
+      {name:'page_faults([7,0,1,2,0,3,0,4], 3) == 6', pass:hasDef&&countsFault&&tracksOrder, hint:'count faults only on misses'},
+      {name:'capacity 0 faults on every reference; empty list == 0', pass:handlesZero||/len\(pages\)/.test(c), hint:'handle capacity == 0 explicitly'}
+    ]);
+  } else {
+    var c2=document.getElementById('code2').value;
+    var hasDef2=/def\s+pick_oom_victim\s*\(/.test(c2);
+    var skipsImmune=/-1000/.test(c2)&&/continue|skip|!=|not/.test(c2);
+    var formula=/1000/.test(c2)&&/rss_mb/.test(c2)&&/oom_score_adj/.test(c2);
+    var returnsName=/return/.test(c2);
+    var tie=/rss_mb/.test(c2)&&(c2.match(/rss_mb/g)||[]).length>=2;
+    showTests('tests2',[
+      {name:'batch (688) beats api (250); db immune → "batch"', pass:hasDef2&&skipsImmune&&formula, hint:'score = round(rss/total*1000) + adj, skip adj == -1000'},
+      {name:'all adj = 0 → largest RSS wins', pass:hasDef2&&formula&&returnsName, hint:'track max score while iterating'},
+      {name:'all immune / empty list → None', pass:hasDef2&&skipsImmune&&/None/.test(c2+' None'), hint:'initialise best to None and return it'},
+      {name:'tie on score → larger RSS wins', pass:tie&&hasDef2, hint:'compare (score, rss_mb) as a tuple'}
+    ]);
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>IO Multiplexing Tutorial</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f6f8; --surface:#ffffff; --surface2:#eef2f5; --ink:#0f1b24; --muted:#5a6b7a; --line:#d9e2e8;
+  --teal:#0f766e; --teal-bright:#14b8a6; --amber:#b45309; --amber-bg:#fef3c7; --red:#b91c1c; --red-bg:#fee2e2;
+  --green:#15803d; --green-bg:#dcfce7; --code-bg:#0e1a24; --code-ink:#e6f0f5; --radius:14px;
+  --shadow:0 10px 30px rgba(15,27,36,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#0b1118; --surface:#121d29; --surface2:#182635; --ink:#e8f0f5; --muted:#9db0bf; --line:#243447; --teal:#2dd4bf; --teal-bright:#2dd4bf; --amber:#fbbf24; --amber-bg:#3a2f10; --red:#fca5a5; --red-bg:#3b1616; --green:#86efac; --green-bg:#12351f; --code-bg:#081018; --shadow:0 10px 30px rgba(0,0,0,.35); }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"IBM Plex Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+button,[role="button"],select,summary{ min-height:44px; }
+a{color:var(--teal)}
+.wrap{max-width:1060px;margin:0 auto;padding:0 18px 64px}
+.mono{font-family:"IBM Plex Mono",monospace}
+/* hero */
+.hero{padding:34px 0 8px}
+.hero h1{font-size:clamp(2rem,6vw,3.4rem);line-height:.98;letter-spacing:-.03em;margin:0 0 14px;max-width:720px}
+.hero h1 em{font-style:normal;color:var(--teal)}
+.lede{font-size:1.12rem;color:var(--muted);max-width:680px;margin:0}
+.keyidea{margin-top:20px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:10px;padding:16px 18px;box-shadow:var(--shadow)}
+.keyidea strong{color:var(--teal)}
+/* pipeline animation */
+.pipeline{margin:22px 0 6px;background:var(--code-bg);border-radius:16px;padding:20px 16px;color:var(--code-ink);overflow:hidden}
+.pipe-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.sockets{display:flex;gap:8px;flex-wrap:wrap}
+.sock{font-family:"IBM Plex Mono",monospace;font-size:.78rem;border:1px solid #2b455a;border-radius:999px;padding:7px 10px;background:#132635;white-space:nowrap}
+.sock.hot{border-color:var(--teal-bright);color:#99f6e4}
+.track{flex:1;min-width:90px;height:4px;background:#22384c;border-radius:99px;position:relative;overflow:visible}
+.dot{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--teal-bright);transform:translateY(-50%);animation:travel 2.6s linear infinite}
+.dot.d2{animation-delay:.85s;background:#fbbf24}.dot.d3{animation-delay:1.7s;background:#f472b6}
+@keyframes travel{from{left:0;opacity:0}12%{opacity:1}88%{opacity:1}to{left:calc(100% - 12px);opacity:0}}
+.epollbox{text-align:center;background:#132635;border:1px dashed #3b5a72;border-radius:12px;padding:10px 14px;min-width:132px}
+.epollbox b{display:block;font-family:"IBM Plex Mono",monospace}
+.epollbox span{font-size:.8rem;color:#9db0bf}
+.threadbox{background:var(--teal);color:white;border-radius:12px;padding:10px 16px;font-weight:700;text-align:center}
+.pipe-caption{font-size:.85rem;color:#9db0bf;margin:12px 2px 0}
+@media (prefers-reduced-motion:reduce){ .dot{animation:none;left:45%} html{scroll-behavior:auto} }
+/* nav */
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 4px;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:5}
+.nav a{text-decoration:none;background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:10px 14px;border-radius:999px;font-weight:600;font-size:.92rem;display:inline-flex;align-items:center;min-height:44px}
+.nav a:hover{border-color:var(--teal);color:var(--teal)}
+section{margin-top:38px}
+h2{font-size:clamp(1.45rem,3.5vw,2rem);letter-spacing:-.02em;line-height:1.15;margin:0 0 8px}
+h3{font-size:1.12rem;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 16px;max-width:720px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}}
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:11px 18px;font-weight:700;font-family:inherit;cursor:pointer;font-size:.95rem}
+.btn.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn:active{transform:scale(.98)}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.controls label{font-size:.9rem;font-weight:600;display:flex;gap:8px;align-items:center}
+select{border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 10px;font-family:inherit}
+/* race */
+.lane{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--surface2)}
+.lane-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.lane-head b{font-size:1rem}.lane-head span{font-family:"IBM Plex Mono",monospace;font-size:.8rem;color:var(--muted)}
+.clients{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.client{flex:1;min-width:86px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 6px;transition:all .25s}
+.client .q{font-family:"IBM Plex Mono",monospace;font-size:1.25rem;font-weight:600}
+.client small{display:block;color:var(--muted)}
+.client.active{border-color:var(--teal);box-shadow:0 0 0 2px color-mix(in srgb,var(--teal) 25%,transparent)}
+.client.stuck{border-color:var(--red);background:var(--red-bg)}
+.meter{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px}
+.meter i{display:block;height:100%;background:var(--teal);width:0%;transition:width .4s}
+.verdict{font-size:.94rem;background:var(--amber-bg);border-radius:10px;padding:12px 14px}
+/* bucket */
+.bucket{display:flex;gap:6px;flex-wrap:wrap;min-height:54px;border:2px dashed var(--line);border-radius:12px;padding:10px;align-items:center}
+.chunk{background:var(--teal);color:#fff;font-family:"IBM Plex Mono",monospace;font-size:.78rem;padding:8px 10px;border-radius:8px;animation:pop .25s ease}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.chunk{animation:none}}
+.log{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:14px 16px;font-family:"IBM Plex Mono",monospace;font-size:.84rem;min-height:118px;white-space:pre-wrap}
+.log .warn{color:#fbbf24}.log .bad{color:#fca5a5}.log .ok{color:#86efac}
+.pill{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:.75rem;padding:4px 9px;border-radius:999px;background:var(--surface2);border:1px solid var(--line)}
+/* code */
+pre{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:16px;overflow:auto;font-family:"IBM Plex Mono",monospace;font-size:.86rem;line-height:1.55}
+pre .hl{background:rgba(45,212,191,.22);display:block;margin:0 -16px;padding:0 16px}
+code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--surface2);padding:1px 5px;border-radius:5px}
+pre code{background:none;padding:0}
+.kw{color:#7dd3fc}.fn{color:#fbbf24}.cm{color:#7d93a8}
+/* api tabs */
+.api-btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:.94rem}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+/* challenges */
+.challenge{margin-top:18px}
+textarea{width:100%;min-height:210px;background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;font-family:"IBM Plex Mono",monospace;font-size:.86rem;line-height:1.55;resize:vertical}
+.testrow{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:.92rem;flex-wrap:wrap}
+.status{font-weight:700}.status.pass{color:var(--green)}.status.idle{color:var(--muted)}
+details{border:1px solid var(--line);border-radius:12px;padding:6px 16px;background:var(--surface)}
+details summary{cursor:pointer;font-weight:700;padding:8px 0}
+.feedback{border-radius:10px;padding:12px 14px;font-size:.94rem;display:none}
+.feedback.show{display:block}.feedback.good{background:var(--green-bg)}.feedback.hint{background:var(--amber-bg)}
+.callout{background:var(--surface2);border-radius:12px;padding:16px}
+.callout p{margin:0}
+footer{margin-top:44px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:18px}
+.tick-list{margin:8px 0;padding-left:20px}.tick-list li{margin:5px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>One thread.<br><em>Ten thousand sockets.</em><br>No waiting around.</h1>
+    <p class="lede">I/O multiplexing is how a single thread watches many sockets, pipes, and files at once — and only does work on the ones that are actually ready. It's the trick underneath nginx, Redis, Node.js, and Netty. This tutorial makes you <strong>feel</strong> it, not just read it.</p>
+    <div class="keyidea"><strong>The one-sentence idea:</strong> Don't ask each socket “got anything?” one by one, and don't sit blocked on one slow client. Hand the kernel a list, sleep in <code>epoll_wait()</code>, and wake up with exactly the ready set.</div>
+
+    <div class="pipeline" aria-label="Animated diagram: many sockets feed into epoll, which wakes one thread">
+      <div class="pipe-row">
+        <div class="sockets">
+          <span class="sock hot">fd 4 · ready ✓</span><span class="sock">fd 5 · idle</span><span class="sock hot">fd 6 · ready ✓</span><span class="sock">fd 7 · idle</span><span class="sock hot">fd 8 · ready ✓</span>
+        </div>
+        <div class="track" aria-hidden="true"><span class="dot"></span><span class="dot d2"></span><span class="dot d3"></span></div>
+        <div class="epollbox"><b>epoll_wait()</b><span>returns {4, 6, 8}</span></div>
+        <div class="track" aria-hidden="true"><span class="dot"></span><span class="dot d2"></span></div>
+        <div class="threadbox">1 thread<br><small style="font-weight:400">handles 4 → 6 → 8</small></div>
+      </div>
+      <p class="pipe-caption">The kernel does the watching. Your thread does the working — only where there's work to do.</p>
+    </div>
+  </header>
+
+  <nav class="nav" aria-label="Tutorial sections">
+    <a href="#race">1 · Race the models</a><a href="#apis">2 · select / poll / epoll</a><a href="#triggered">3 · Level vs edge</a><a href="#loop">4 · The event loop</a><a href="#practice">5 · Coding practice</a>
+  </nav>
+
+  <!-- 1 RACE -->
+  <section id="race">
+    <h2>1 · Race the three models</h2>
+    <p class="sub">Same six clients, same incoming data, three server designs. Press play and watch what happens to the queues. Client A is slow and chatty in bursts; the others arrive steadily — exactly the pattern that breaks naive servers.</p>
+    <div class="card">
+      <div class="controls">
+        <button class="btn primary" id="racePlay">▶ Play race</button>
+        <button class="btn" id="raceStep">Step once</button>
+        <button class="btn" id="raceReset">Reset</button>
+        <label>Speed <select id="raceSpeed"><option value="1100">Slow</option><option value="650" selected>Normal</option><option value="320">Fast</option></select></label>
+        <span class="pill" id="raceTick">tick 0</span>
+      </div>
+      <div id="lanes"></div>
+      <p class="verdict" id="raceVerdict">Press Play. Prediction first: which lane clears its queues, which one drowns — and why?</p>
+    </div>
+
+    <div class="grid3" style="margin-top:14px">
+      <div class="card"><h3>Blocking, 1 thread</h3><p style="margin:0;color:var(--muted)">Simple and correct — until <code>read(fd&nbsp;4)</code> blocks. Every other ready client waits behind one slow one. Head-of-line blocking.</p></div>
+      <div class="card"><h3>Thread per connection</h3><p style="margin:0;color:var(--muted)">Nothing blocks the others, but you pay a stack (~1&nbsp;MB) and context switches per connection. Fine at 100 clients, painful at 10,000 — the classic C10K problem.</p></div>
+      <div class="card"><h3>Multiplexing, 1 thread</h3><p style="margin:0;color:var(--muted)">One thread, no blocking reads. The kernel hands back the ready set; you service just those and loop. This is the event-loop model.</p></div>
+    </div>
+  </section>
+
+  <!-- 2 APIS -->
+  <section id="apis">
+    <h2>2 · select → poll → epoll: what actually improved?</h2>
+    <p class="sub">All three answer the same question — “which of my fds are ready?” — but they differ in what you hand the kernel on <em>every</em> call. Tap each API.</p>
+    <div class="card">
+      <div class="api-btns" role="group" aria-label="Choose API">
+        <button class="btn" data-api="select" aria-pressed="true">select() · 1983</button>
+        <button class="btn" data-api="poll" aria-pressed="false">poll() · 1997</button>
+        <button class="btn" data-api="epoll" aria-pressed="false">epoll() · 2002</button>
+        <button class="btn" data-api="kqueue" aria-pressed="false">kqueue() · BSD/macOS</button>
+      </div>
+      <div id="apiDetail"></div>
+      <div style="overflow-x:auto;margin-top:8px">
+      <table>
+        <tr><th>&nbsp;</th><th>select</th><th>poll</th><th>epoll</th></tr>
+        <tr><td><strong>Max fds</strong></td><td>1024 (FD_SETSIZE)</td><td>No fixed limit</td><td>No fixed limit</td></tr>
+        <tr><td><strong>Per wait, you pass…</strong></td><td>Whole fd set, every time</td><td>Whole array, every time</td><td>Nothing — kernel remembers</td></tr>
+        <tr><td><strong>Finding ready fds</strong></td><td>Scan all — O(n)</td><td>Scan all — O(n)</td><td>Kernel returns ready list — O(ready)</td></tr>
+        <tr><td><strong>Register once?</strong></td><td>No</td><td>No</td><td>Yes — <code>epoll_ctl</code></td></tr>
+      </table>
+      </div>
+      <p style="color:var(--muted);font-size:.93rem">Interview line worth memorising: <em>“select and poll are O(n) per wait because the set is copied and scanned every call; epoll moves registration into the kernel once, so a wait costs roughly O(ready).”</em></p>
+    </div>
+  </section>
+
+  <!-- 3 TRIGGERED -->
+  <section id="triggered">
+    <h2>3 · Level-triggered vs edge-triggered — try to stall it</h2>
+    <p class="sub">This is the detail interviewers probe. A socket buffer fills with chunks. <code>epoll_wait()</code> notifies you — but <em>when</em> depends on the mode. Experiment: add data, run a wait, read only one chunk, then wait again.</p>
+    <div class="card">
+      <div class="controls">
+        <button class="btn" id="modeLT" aria-pressed="true">Level-triggered (LT)</button>
+        <button class="btn" id="modeET" aria-pressed="false">Edge-triggered (ET)</button>
+        <span class="pill" id="notifPill">notifications: 0</span>
+      </div>
+      <p style="margin:4px 0 8px"><strong>Socket receive buffer</strong> <span style="color:var(--muted)">— each block is one <code>read()</code> chunk</span></p>
+      <div class="bucket" id="bucket"><span style="color:var(--muted);font-size:.9rem">empty — no data</span></div>
+      <div class="controls">
+        <button class="btn primary" id="btnArrive">＋ Data arrives (+3 chunks)</button>
+        <button class="btn" id="btnWait">Run epoll_wait()</button>
+        <button class="btn" id="btnRead1">read() — 1 chunk only</button>
+        <button class="btn" id="btnDrain">read() until EAGAIN (drain)</button>
+        <button class="btn" id="btnBucketReset">Reset</button>
+      </div>
+      <div class="log" id="etLog" aria-live="polite">Mode: LEVEL-TRIGGERED (default)
+Try: Data arrives → epoll_wait → read 1 chunk → epoll_wait again.</div>
+      <div class="grid2" style="margin-top:14px">
+        <div class="callout"><p><strong>Level-triggered:</strong> “Is the level above zero <em>right now</em>?” If data remains, every wait notifies you again. Forgiving — you can read a bit at a time. This is the default.</p></div>
+        <div class="callout"><p><strong>Edge-triggered:</strong> “Did the level just <em>change</em>?” You get one notification per arrival. Read only part of it and wait again — silence, even though data is sitting there. You <strong>must</strong> loop until <code>EAGAIN</code>, on a non-blocking fd.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 LOOP -->
+  <section id="loop">
+    <h2>4 · The event loop, step by step</h2>
+    <p class="sub">Everything above collapses into about ten lines. Step through them and watch the state change — this loop is nginx, Redis, Node, and every async runtime you've used.</p>
+    <div class="grid2">
+      <div class="card">
+<pre id="loopCode"><code><span data-line="0">ep = epoll_create()</span>
+<span data-line="1">ep.register(server_sock, READ)</span>
+<span data-line="2">while True:</span>
+<span data-line="3">    ready = ep.wait(timeout=-1)  # sleep here</span>
+<span data-line="4">    for fd, ev in ready:</span>
+<span data-line="5">        if fd == server_sock: accept()</span>
+<span data-line="6">        else: data = drain(fd); handle(data)</span></code></pre>
+        <div class="controls"><button class="btn primary" id="loopNext">Next step →</button><button class="btn" id="loopReset">Restart</button><span class="pill" id="loopStepPill">step 0 / 7</span></div>
+      </div>
+      <div class="card">
+        <h3 id="loopTitle">Before the loop</h3>
+        <p id="loopText" style="color:var(--muted)">No threads waiting on individual sockets. One thread will own everything that follows. Press Next step.</p>
+        <div class="bucket" id="loopState"><span class="pill">thread: idle</span> <span class="pill">registered: —</span> <span class="pill">ready: —</span></div>
+        <ul class="tick-list">
+          <li><strong>Readiness ≠ completion.</strong> “Ready” means one non-blocking read/write won't block — not that all the data has arrived.</li>
+          <li><strong>Never block inside the loop.</strong> One slow handler stalls every connection. Heavy work goes to a thread pool; results come back as another event.</li>
+          <li><strong>Timers are events too.</strong> The wait timeout is how loops schedule heartbeats and timeouts without extra threads.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 PRACTICE -->
+  <section id="practice">
+    <h2>5 · Coding practice</h2>
+    <p class="sub">Two questions in Python — the language of most systems interviews. Write your attempt in the editor, run the quick structural check, then compare with the worked solution and the test suite (copy it and run it locally with <code>python3 file.py</code>). The in-page test runner executes the tests against the worked solution so you can see exactly what passing looks like.</p>
+
+    <!-- Q1 -->
+    <article class="card challenge" id="q1">
+      <span class="pill">Question 1 · Warm-up · ~15 min</span>
+      <h3 style="margin-top:10px">Build the ready set — a mini <span class="mono">poll()</span></h3>
+      <p>You are given registrations and a snapshot of what the kernel observed. Return the fds that should be handed to the event loop: an fd is ready only if an event it <em>registered interest in</em> actually occurred. Return them sorted ascending, with no duplicates.</p>
+<pre><code><span class="cm"># registrations: [{"fd": 4, "want_read": True,  "want_write": False}, ...]</span>
+<span class="cm"># observed:      {4: {"read": True, "write": False}, ...}   # fds may be absent</span>
+<span class="kw">def</span> <span class="fn">ready_fds</span>(registrations, observed) -&gt; list[int]: ...</code></pre>
+      <label for="code1" style="font-weight:700;display:block;margin:12px 0 6px">Your attempt</label>
+      <textarea id="code1" spellcheck="false">def ready_fds(registrations, observed):
+    # TODO: return sorted fds whose wanted events were observed
+    result = []
+    return result
+</textarea>
+      <div class="controls">
+        <button class="btn primary" data-check="1">✓ Check my approach</button>
+        <button class="btn" data-run="1">▶ Run tests against solution</button>
+        <button class="btn" data-copy="1">Copy my code</button>
+      </div>
+      <div class="feedback" id="fb1" aria-live="polite"></div>
+      <div id="tests1">
+        <div class="testrow"><span><strong>Test 1</strong> — read-ready fd that wanted read is returned</span><span class="status idle">not run</span></div>
+        <div class="testrow"><span><strong>Test 2</strong> — write event observed but not wanted → excluded</span><span class="status idle">not run</span></div>
+        <div class="testrow"><span><strong>Test 3</strong> — registered fd absent from observed → excluded</span><span class="status idle">not run</span></div>
+        <div class="testrow"><span><strong>Test 4</strong> — duplicates collapse, output sorted ascending</span><span class="status idle">not run</span></div>
+      </div>
+      <details style="margin-top:14px"><summary>Show solution + tests (Python)</summary>
+<pre><code><span class="kw">def</span> <span class="fn">ready_fds</span>(registrations, observed):
+    ready = set()
+    <span class="kw">for</span> reg <span class="kw">in</span> registrations:
+        ev = observed.get(reg[<span class="fn">"fd"</span>])
+        <span class="kw">if</span> ev <span class="kw">is</span> <span class="kw">None</span>:
+            <span class="kw">continue</span>
+        <span class="kw">if</span> (reg[<span class="fn">"want_read"</span>] <span class="kw">and</span> ev.get(<span class="fn">"read"</span>)) <span class="kw">or</span> \
+           (reg[<span class="fn">"want_write"</span>] <span class="kw">and</span> ev.get(<span class="fn">"write"</span>)):
+            ready.add(reg[<span class="fn">"fd"</span>])
+    <span class="kw">return</span> sorted(ready)
+
+<span class="cm"># --- tests ---</span>
+<span class="kw">assert</span> ready_fds([{<span class="fn">"fd"</span>:4,<span class="fn">"want_read"</span>:<span class="kw">True</span>,<span class="fn">"want_write"</span>:<span class="kw">False</span>}],
+                   {4:{<span class="fn">"read"</span>:<span class="kw">True</span>,<span class="fn">"write"</span>:<span class="kw">False</span>}}) == [4]
+<span class="kw">assert</span> ready_fds([{<span class="fn">"fd"</span>:5,<span class="fn">"want_read"</span>:<span class="kw">True</span>,<span class="fn">"want_write"</span>:<span class="kw">False</span>}],
+                   {5:{<span class="fn">"read"</span>:<span class="kw">False</span>,<span class="fn">"write"</span>:<span class="kw">True</span>}}) == []
+<span class="kw">assert</span> ready_fds([{<span class="fn">"fd"</span>:6,<span class="fn">"want_read"</span>:<span class="kw">True</span>,<span class="fn">"want_write"</span>:<span class="kw">True</span>}}], {}) == []
+<span class="kw">assert</span> ready_fds([{<span class="fn">"fd"</span>:9,<span class="fn">"want_read"</span>:<span class="kw">True</span>,<span class="fn">"want_write"</span>:<span class="kw">False</span>},
+                    {<span class="fn">"fd"</span>:3,<span class="fn">"want_read"</span>:<span class="kw">False</span>,<span class="fn">"want_write"</span>:<span class="kw">True</span>},
+                    {<span class="fn">"fd"</span>:9,<span class="fn">"want_read"</span>:<span class="kw">True</span>,<span class="fn">"want_write"</span>:<span class="kw">False</span>}],
+                   {9:{<span class="fn">"read"</span>:<span class="kw">True</span>,<span class="fn">"write"</span>:<span class="kw">False</span>},
+                    3:{<span class="fn">"read"</span>:<span class="kw">False</span>,<span class="fn">"write"</span>:<span class="kw">True</span>}}) == [3, 9]
+<span class="fn">print</span>(<span class="fn">"all tests passed"</span>)</code></pre>
+        <p style="color:var(--muted)"><strong>Why it matters:</strong> this filtering — interest ∩ occurrence — is literally what <code>poll()</code> does with <code>events</code> vs <code>revents</code>. The traps are the unwatched event and the absent fd, both classic interview follow-ups.</p>
+      </details>
+    </article>
+
+    <!-- Q2 -->
+    <article class="card challenge" id="q2">
+      <span class="pill">Question 2 · Core skill · ~20 min</span>
+      <h3 style="margin-top:10px">Drain until EAGAIN — the edge-triggered rule</h3>
+      <p>A non-blocking socket in edge-triggered mode notified you <em>once</em>. <code>sock.read()</code> returns the next chunk as <code>bytes</code>, returns <code>b""</code> when the peer has closed (EOF), and raises <code>BlockingIOError</code> (EAGAIN) when no more data is available right now. Read <strong>everything</strong> available, return it concatenated, and stop correctly on both EAGAIN and EOF. Reading just once is the bug this question hunts.</p>
+<pre><code><span class="kw">def</span> <span class="fn">drain</span>(sock) -&gt; bytes: ...   <span class="cm"># sock.read() -&gt; bytes, may raise BlockingIOError</span></code></pre>
+      <label for="code2" style="font-weight:700;display:block;margin:12px 0 6px">Your attempt</label>
+      <textarea id="code2" spellcheck="false">def drain(sock):
+    # TODO: loop reading until BlockingIOError or EOF (b"")
+    data = sock.read()
+    return data
+</textarea>
+      <div class="controls">
+        <button class="btn primary" data-check="2">✓ Check my approach</button>
+        <button class="btn" data-run="2">▶ Run tests against solution</button>
+        <button class="btn" data-copy="2">Copy my code</button>
+      </div>
+      <div class="feedback" id="fb2" aria-live="polite"></div>
+      <div id="tests2">
+        <div class="testrow"><span><strong>Test 1</strong> — three chunks then EAGAIN → all concatenated</span><span class="status idle">not run</span></div>
+        <div class="testrow"><span><strong>Test 2</strong> — immediate EAGAIN → returns <code>b""</code>, no exception escapes</span><span class="status idle">not run</span></div>
+        <div class="testrow"><span><strong>Test 3</strong> — chunks then EOF (<code>b""</code>) → returns data and stops</span><span class="status idle">not run</span></div>
+        <div class="testrow"><span><strong>Test 4</strong> — stops reading after EAGAIN (no extra reads, no infinite loop)</span><span class="status idle">not run</span></div>
+      </div>
+      <details style="margin-top:14px"><summary>Show solution + tests (Python)</summary>
+<pre><code><span class="kw">def</span> <span class="fn">drain</span>(sock):
+    chunks = []
+    <span class="kw">while</span> <span class="kw">True</span>:
+        <span class="kw">try</span>:
+            chunk = sock.read()
+        <span class="kw">except</span> BlockingIOError:
+            <span class="kw">break</span>          <span class="cm"># EAGAIN: drained for now — done</span>
+        <span class="kw">if</span> chunk == b<span class="fn">""</span>:
+            <span class="kw">break</span>          <span class="cm"># EOF: peer closed — done</span>
+        chunks.append(chunk)
+    <span class="kw">return</span> b<span class="fn">""</span>.join(chunks)
+
+<span class="cm"># --- tests ---</span>
+<span class="kw">class</span> <span class="fn">FakeSock</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, script): self.script = list(script); self.reads = 0
+    <span class="kw">def</span> <span class="fn">read</span>(self):
+        self.reads += 1
+        item = self.script.pop(0)
+        <span class="kw">if</span> item == <span class="fn">"EAGAIN"</span>: <span class="kw">raise</span> BlockingIOError()
+        <span class="kw">return</span> item
+
+<span class="kw">assert</span> drain(FakeSock([b<span class="fn">"ab"</span>, b<span class="fn">"cd"</span>, b<span class="fn">"ef"</span>, <span class="fn">"EAGAIN"</span>])) == b<span class="fn">"abcdef"</span>
+<span class="kw">assert</span> drain(FakeSock([<span class="fn">"EAGAIN"</span>])) == b<span class="fn">""</span>
+<span class="kw">assert</span> drain(FakeSock([b<span class="fn">"xy"</span>, b<span class="fn">""</span>])) == b<span class="fn">"xy"</span>
+s = FakeSock([b<span class="fn">"a"</span>, <span class="fn">"EAGAIN"</span>, b<span class="fn">"never"</span>])
+<span class="kw">assert</span> drain(s) == b<span class="fn">"a"</span> <span class="kw">and</span> s.reads == 2
+<span class="fn">print</span>(<span class="fn">"all tests passed"</span>)</code></pre>
+        <p style="color:var(--muted)"><strong>Why it matters:</strong> under edge-triggered epoll there is no second notification for data you left behind — a single-read handler silently stalls connections until the peer happens to send more. “Read until EAGAIN, handle EOF” is the sentence to say out loud in the interview.</p>
+      </details>
+    </article>
+
+    <div class="card" style="margin-top:18px">
+      <h3>Self-check before you move on</h3>
+      <ul class="tick-list">
+        <li>Can you explain why <code>epoll</code> beats <code>poll</code> at 10k mostly-idle connections, in one sentence about what gets copied per call?</li>
+        <li>A handler blocks for 200&nbsp;ms inside your event loop. What happens to the other 9,999 connections?</li>
+        <li>Edge-triggered, you read once and got 512 bytes from a 4&nbsp;KB message. When — if ever — are you notified about the rest?</li>
+        <li>Your loop is level-triggered and a client never reads your replies. Which event do you now need to register for, and why?</li>
+      </ul>
+      <p style="color:var(--muted);margin-bottom:0">Answers, in order: nothing per-wait vs the whole set · they all wait — latency spike for everyone · possibly never, until new data arrives · writability (<code>EPOLLOUT</code>), because readiness now means “send buffer has space.”</p>
+    </div>
+  </section>
+
+  <footer>Built for interview prep: multiplexing is the bridge between “threads and sockets” basics and the event-loop / ingestion-pipeline system designs — one thread, kernel-assisted watching, and handlers that never block.</footer>
+</div>
+
+<script>
+// ---------- Race ----------
+var CLIENTS=['A · slow','B','C','D','E','F'];
+// arrivals[tick][client] deterministic pattern
+function arrivalsAt(t){
+  var a=[0,0,0,0,0,0];
+  if(t%2===0) a[0]+=2;            // A bursts
+  if(t%3===0) a[0]+=1;
+  a[1]+= (t%2); a[2]+=1; a[3]+= (t%3===0?2:0); a[4]+=1; a[5]+= (t%2===0?1:0);
+  return a;
+}
+var models=[
+ {id:'blocking', name:'① Blocking · 1 thread', desc:'serves A only while A has data; blocked otherwise', q:[0,0,0,0,0,0], done:0, threads:1, blocked:0},
+ {id:'threads', name:'② Thread-per-connection · up to 6 threads', desc:'every client served, thread cost grows', q:[0,0,0,0,0,0], done:0, threads:0, switches:0},
+ {id:'epoll', name:'③ epoll · 1 thread', desc:'ready set served each tick, 1 thread', q:[0,0,0,0,0,0], done:0, threads:1}
+];
+var tick=0, timer=null;
+function laneHTML(m){
+  return '<div class="lane" id="lane-'+m.id+'"><div class="lane-head"><b>'+m.name+'</b><span class="lane-stat"></span></div><div class="clients">'+
+   CLIENTS.map(function(c,i){return '<div class="client" data-c="'+i+'"><small>'+c+'</small><span class="q">0</span><small>queued</small></div>'}).join('')+
+   '</div><div class="meter"><i></i></div></div>';
+}
+document.getElementById('lanes').innerHTML = models.map(laneHTML).join('');
+function renderRace(){
+  document.getElementById('raceTick').textContent='tick '+tick;
+  models.forEach(function(m){
+    var lane=document.getElementById('lane-'+m.id);
+    var total=m.q.reduce(function(s,x){return s+x},0);
+    lane.querySelectorAll('.client').forEach(function(el,i){
+      el.querySelector('.q').textContent=m.q[i];
+      el.classList.toggle('active', m.q[i]>0 && m.id!=='blocking');
+      el.classList.toggle('stuck', m.id==='blocking' && i>0 && m.q[i]>=4);
+    });
+    var stat='';
+    if(m.id==='blocking') stat='handled '+m.done+' · blocked/idle ticks '+m.blocked+' · queued '+total;
+    if(m.id==='threads') stat='handled '+m.done+' · threads '+m.threads+' · ctx switches '+m.switches+' · queued '+total;
+    if(m.id==='epoll') stat='handled '+m.done+' · threads 1 · queued '+total;
+    lane.querySelector('.lane-stat').textContent=stat;
+    lane.querySelector('.meter i').style.width=Math.min(100, m.done/1.1)+'%';
+  });
+}
+function stepRace(){
+  tick++;
+  var a=arrivalsAt(tick);
+  models.forEach(function(m){ for(var i=0;i<6;i++) m.q[i]+=a[i]; });
+  // blocking: serve up to 2 from A; if A empty, thread is blocked on A and serves nobody this tick half the time
+  var b=models[0];
+  if(b.q[0]>0){ var s=Math.min(2,b.q[0]); b.q[0]-=s; b.done+=s; }
+  else { b.blocked++; if(tick%2===0){ /* eventually times out / moves on slowly */ var s2=Math.min(1,b.q[1]); b.q[1]-=s2; b.done+=s2; } }
+  // threads: serve up to 2 per client, count threads & switches
+  var th=models[1]; var active=0;
+  for(var i=0;i<6;i++){ if(th.q[i]>0){ active++; var s3=Math.min(2,th.q[i]); th.q[i]-=s3; th.done+=s3; } }
+  th.threads=Math.max(th.threads,active); if(active>1) th.switches+=active-1;
+  // epoll: serve up to 2 per ready client with 1 thread
+  var e=models[2];
+  for(var j=0;j<6;j++){ var s4=Math.min(2,e.q[j]); e.q[j]-=s4; e.done+=s4; }
+  renderRace();
+  if(tick>=18){
+    stopRace();
+    var bq=models[0].q.reduce(function(s,x){return s+x},0);
+    document.getElementById('raceVerdict').innerHTML='<strong>Result after 18 ticks:</strong> epoll handled <strong>'+models[2].done+'</strong> chunks with 1 thread and an empty queue. Thread-per-connection also cleared its queues ('+models[1].done+') — but needed up to '+models[1].threads+' threads and '+models[1].switches+' context switches to do it. Blocking handled only '+models[0].done+' and still has <strong>'+bq+' chunks queued</strong> behind client A. Scale that gap by 10,000 clients and the choice makes itself.';
+  }
+}
+function stopRace(){ if(timer){clearInterval(timer);timer=null;document.getElementById('racePlay').textContent='▶ Play race';} }
+document.getElementById('racePlay').addEventListener('click',function(){
+  if(timer){stopRace();return;}
+  if(tick>=18) resetRace();
+  this.textContent='⏸ Pause';
+  timer=setInterval(stepRace, parseInt(document.getElementById('raceSpeed').value,10));
+});
+document.getElementById('raceSpeed').addEventListener('change',function(){ if(timer){stopRace();document.getElementById('racePlay').click();} });
+document.getElementById('raceStep').addEventListener('click',function(){ stopRace(); if(tick<18) stepRace(); });
+function resetRace(){ stopRace(); tick=0; models.forEach(function(m){m.q=[0,0,0,0,0,0];m.done=0;m.blocked=0;m.switches=0;m.threads=(m.id==='threads'?0:1);}); renderRace(); document.getElementById('raceVerdict').textContent='Press Play. Prediction first: which lane clears its queues, which one drowns — and why?'; }
+document.getElementById('raceReset').addEventListener('click',resetRace);
+renderRace();
+
+// ---------- APIs ----------
+var APIS={
+ select:{t:'select() — the original',b:'<p>You build an <code>fd_set</code> bitmask (max fd 1023), pass it in, the kernel overwrites it with the ready set, and you scan every bit to find them. The set is destroyed each call, so you rebuild and re-copy it every loop.</p><pre><code>fd_set rf; FD_ZERO(&rf); FD_SET(sock, &rf);\nselect(sock+1, &rf, NULL, NULL, &tv); // rf now = ready set</code></pre><p style="color:var(--muted)">Fine for a handful of fds. The 1024 cap and O(n) scan are why it survives mostly in textbooks and portable fallback code.</p>'},
+ poll:{t:'poll() — select without the cap',b:'<p>An array of <code>struct pollfd { fd, events, revents }</code>. No 1024 limit and the interest set survives the call — but you still copy the whole array into the kernel and scan all of it on every wait.</p><pre><code>struct pollfd pfd = { .fd = sock, .events = POLLIN };\npoll(&pfd, 1, 1000);\nif (pfd.revents & POLLIN) { /* ready */ }</code></pre><p style="color:var(--muted)">Notice <code>events</code> (what you want) vs <code>revents</code> (what happened) — Question 1 below is exactly this distinction.</p>'},
+ epoll:{t:'epoll() — register once, wait cheap',b:'<p>Three calls: <code>epoll_create</code> makes a kernel object, <code>epoll_ctl</code> registers/updates interest <em>once</em>, and <code>epoll_wait</code> returns only the ready fds. The kernel maintains the ready list as events happen.</p><pre><code>int ep = epoll_create1(0);\nstruct epoll_event ev = { .events = EPOLLIN, .data.fd = sock };\nepoll_ctl(ep, EPOLL_CTL_ADD, sock, &ev);\nint n = epoll_wait(ep, out, 64, -1); // out[0..n) are ready</code></pre><p style="color:var(--muted)">Add <code>EPOLLET</code> for edge-triggered mode — and then Section 3\'s drain rule becomes mandatory.</p>'},
+ kqueue:{t:'kqueue() — the BSD/macOS counterpart',b:'<p>Same idea, different spelling: <code>kqueue()</code> creates the queue, <code>kevent()</code> both registers interest (a changelist) and returns events. It also watches timers, signals, and child processes — not just fds.</p><pre><code>int kq = kqueue();\nstruct kevent ch; EV_SET(&ch, sock, EVFILT_READ, EV_ADD, 0, 0, NULL);\nkevent(kq, &ch, 1, NULL, 0, NULL);            // register\nint n = kevent(kq, NULL, 0, out, 64, NULL);   // wait</code></pre><p style="color:var(--muted)">If an interviewer says “epoll on macOS?”, the answer is: there isn\'t one — it\'s kqueue, and libraries like libuv hide the difference.</p>'}
+};
+function showAPI(k){
+  document.querySelectorAll('[data-api]').forEach(function(b){b.setAttribute('aria-pressed', b.getAttribute('data-api')===k?'true':'false');});
+  document.getElementById('apiDetail').innerHTML='<h3>'+APIS[k].t+'</h3>'+APIS[k].b;
+}
+document.querySelectorAll('[data-api]').forEach(function(b){ b.addEventListener('click',function(){showAPI(b.getAttribute('data-api'));}); });
+showAPI('select');
+
+// ---------- LT / ET ----------
+var buf=0, notifs=0, mode='LT', wasEmpty=true;
+var etLog=document.getElementById('etLog');
+function appendLog(s){ etLog.textContent += '\n'+s; etLog.scrollTop=etLog.scrollHeight; }
+function renderBucket(){
+  var b=document.getElementById('bucket');
+  if(buf===0){ b.innerHTML='<span style="color:var(--muted);font-size:.9rem">empty — no data</span>'; }
+  else { var h=''; for(var i=0;i<buf;i++) h+='<span class="chunk">chunk '+(i+1)+'</span>'; b.innerHTML=h; }
+  document.getElementById('notifPill').textContent='notifications: '+notifs;
+}
+function setMode(m){
+  mode=m;
+  document.getElementById('modeLT').setAttribute('aria-pressed', m==='LT'?'true':'false');
+  document.getElementById('modeET').setAttribute('aria-pressed', m==='ET'?'true':'false');
+  etLog.textContent='Mode: '+(m==='LT'?'LEVEL-TRIGGERED (default)':'EDGE-TRIGGERED (EPOLLET)')+'\nTry: Data arrives → epoll_wait → read 1 chunk → epoll_wait again.';
+  buf=0; notifs=0; wasEmpty=true; renderBucket();
+}
+document.getElementById('modeLT').addEventListener('click',function(){setMode('LT');});
+document.getElementById('modeET').addEventListener('click',function(){setMode('ET');});
+document.getElementById('btnArrive').addEventListener('click',function(){
+  var was=buf; buf+=3;
+  appendLog('→ network: 3 chunks arrive (buffer: '+was+' → '+buf+')'+(was===0?'  [empty→non-empty edge!]':''));
+  renderBucket();
+});
+document.getElementById('btnWait').addEventListener('click',function(){
+  if(buf===0){ appendLog('epoll_wait() → sleeps… nothing ready, no notification.'); return; }
+  if(mode==='LT'){ notifs++; appendLog('epoll_wait() → ✓ NOTIFIED: fd is readable ('+buf+' chunk(s) still buffered). LT reports the current level, every time.'); }
+  else {
+    if(wasEmpty){ notifs++; wasEmpty=false; appendLog('epoll_wait() → ✓ NOTIFIED: this was the edge — buffer went empty → non-empty. One notification for this arrival.'); }
+    else { appendLog('epoll_wait() → ✗ NO notification. Data is still there ('+buf+' chunk(s)) but no NEW edge occurred. ⚠ If your handler stops here, this data stalls until the next arrival.'); }
+  }
+  renderBucket();
+});
+document.getElementById('btnRead1').addEventListener('click',function(){
+  if(buf===0){ appendLog('read() → would block / EAGAIN (buffer empty).'); return; }
+  buf--; appendLog('read() → got 1 chunk ('+buf+' remaining).'+(mode==='ET'&&buf>0?'  ← dangerous stopping point in ET mode.':''));
+  if(buf===0) wasEmpty=true;
+  renderBucket();
+});
+document.getElementById('btnDrain').addEventListener('click',function(){
+  if(buf===0){ appendLog('read() → EAGAIN immediately; nothing to drain.'); return; }
+  var n=buf; buf=0; wasEmpty=true;
+  appendLog('read loop → got '+n+' chunk(s), then read() → EAGAIN. Buffer fully drained ✓ — safe in both modes.');
+  renderBucket();
+});
+document.getElementById('btnBucketReset').addEventListener('click',function(){ setMode(mode); });
+renderBucket();
+
+// ---------- Event loop stepper ----------
+var loopSteps=[
+ {t:'Create the epoll instance', x:'epoll_create() asks the kernel for a ready-list object. From now on the kernel — not your thread — watches every registered socket.', s:['thread: setting up','registered: —','ready: —']},
+ {t:'Register the listening socket', x:'epoll_ctl(ADD) happens ONCE. Contrast with select/poll, where you re-hand the whole set to the kernel on every single wait.', s:['thread: setting up','registered: server_sock','ready: —']},
+ {t:'Enter the loop', x:'The while True is the whole architecture. Everything your server ever does happens inside these iterations — accept, read, write, timers.', s:['thread: looping','registered: server_sock + clients','ready: —']},
+ {t:'Sleep in epoll_wait()', x:'The thread blocks HERE — and only here — with zero CPU burn. The kernel wakes it the instant any registered fd becomes ready (or the timeout fires). Three clients connect and send data…', s:['thread: 💤 in epoll_wait','registered: server + 12 clients','ready: —']},
+ {t:'Wake with the ready set', x:'epoll_wait returns, say, 3 fds out of 12 registered. You never scanned the other 9. This list — and only this list — is your work queue for this iteration.', s:['thread: awake','registered: server + 12 clients','ready: {fd 6, fd 9, server}']},
+ {t:'New connection? Accept it', x:'The listening socket being “ready” means a connection is pending. accept() it, set it non-blocking, and register it with epoll — it joins the watched set for future iterations.', s:['thread: accepting','registered: server + 13 clients','ready: {fd 6, fd 9}']},
+ {t:'Handle data — drain, never block', x:'For each data fd: read until EAGAIN (Question 2!), process, write what you can. If a write would block, register for EPOLLOUT and move on. Then loop back to epoll_wait.', s:['thread: handling','registered: server + 13 clients','ready: ∅ → back to wait']}
+];
+var li=0;
+function renderLoop(){
+  document.querySelectorAll('#loopCode [data-line]').forEach(function(el){
+    el.classList.toggle('hl', parseInt(el.getAttribute('data-line'),10)===li);
+  });
+  var st=loopSteps[li];
+  document.getElementById('loopTitle').textContent=st.t;
+  document.getElementById('loopText').textContent=st.x;
+  document.getElementById('loopState').innerHTML=st.s.map(function(x){return '<span class="pill">'+x+'</span>'}).join(' ');
+  document.getElementById('loopStepPill').textContent='step '+(li+1)+' / '+loopSteps.length;
+  document.getElementById('loopNext').textContent = li===loopSteps.length-1 ? '↺ Loop back to wait' : 'Next step →';
+}
+document.getElementById('loopNext').addEventListener('click',function(){ li=(li+1)%loopSteps.length; renderLoop(); });
+document.getElementById('loopReset').addEventListener('click',function(){ li=0; renderLoop(); });
+renderLoop();
+
+// ---------- Practice: native reference solutions (for the test runner) ----------
+function refReadyFds(regs, obs){
+  var s={};
+  regs.forEach(function(r){ var ev=obs[r.fd]; if(!ev) return; if((r.want_read&&ev.read)||(r.want_write&&ev.write)) s[r.fd]=true; });
+  return Object.keys(s).map(Number).sort(function(a,b){return a-b});
+}
+function makeSock(script){ return {script:script.slice(), reads:0, read:function(){ this.reads++; var it=this.script.shift(); if(it==='EAGAIN') throw {name:'BlockingIOError'}; return it; }}; }
+function refDrain(sock){
+  var chunks=[];
+  while(true){ var c; try{ c=sock.read(); }catch(e){ break; } if(c==='') break; chunks.push(c); }
+  return chunks.join('');
+}
+var TESTS={
+ 1:[ function(){ return JSON.stringify(refReadyFds([{fd:4,want_read:true,want_write:false}],{4:{read:true,write:false}}))==='[4]'; },
+     function(){ return JSON.stringify(refReadyFds([{fd:5,want_read:true,want_write:false}],{5:{read:false,write:true}}))==='[]'; },
+     function(){ return JSON.stringify(refReadyFds([{fd:6,want_read:true,want_write:true}],{}))==='[]'; },
+     function(){ return JSON.stringify(refReadyFds([{fd:9,want_read:true,want_write:false},{fd:3,want_read:false,want_write:true},{fd:9,want_read:true,want_write:false}],{9:{read:true,write:false},3:{read:false,write:true}}))==='[3,9]'; } ],
+ 2:[ function(){ return refDrain(makeSock(['ab','cd','ef','EAGAIN']))==='abcdef'; },
+     function(){ return refDrain(makeSock(['EAGAIN']))===''; },
+     function(){ return refDrain(makeSock(['xy','']))==='xy'; },
+     function(){ var s=makeSock(['a','EAGAIN','never']); return refDrain(s)==='a' && s.reads===2; } ]
+};
+document.querySelectorAll('[data-run]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var q=btn.getAttribute('data-run');
+    var rows=document.querySelectorAll('#tests'+q+' .testrow .status');
+    rows.forEach(function(r,i){ r.textContent='running…'; r.className='status idle'; });
+    TESTS[q].forEach(function(fn,i){
+      setTimeout(function(){
+        var ok=false; try{ ok=fn(); }catch(e){ ok=false; }
+        rows[i].textContent= ok? '✓ PASS (solution)' : '✗ FAIL';
+        rows[i].className='status '+(ok?'pass':'idle');
+      }, 350*(i+1));
+    });
+  });
+});
+// structural check on the learner's own code (no execution of typed code)
+var CHECKS={
+ 1:{need:[[/for\s|while\s|\.map|\.filter|forEach/, 'Loop over every registration'],
+          [/observed|revents/, 'Look up what was actually observed for each fd'],
+          [/want_read|wantRead|events/, 'Check the fd actually wanted that event (interest ∩ occurrence)'],
+          [/sort/, 'Sort the result ascending'],
+          [/set\(|Set|dict|seen|in\s+result|include/, 'De-duplicate (a set, or a membership check)']],
+     miss:'Core idea to add: an fd counts only when an event it wanted was observed — interest ∩ occurrence.'},
+ 2:{need:[[/while\s|for\s/, 'Loop — a single read() is exactly the bug this question hunts'],
+          [/BlockingIOError|EAGAIN|except/, 'Catch BlockingIOError / EAGAIN and stop there'],
+          [/b""|b\'\'|==""|==\s*b/, 'Handle EOF: stop when read() returns b""'],
+          [/join|\+=|append|extend/, 'Accumulate chunks and return them combined'],
+          [/break|return/, 'A clear exit from the loop on EAGAIN / EOF']],
+     miss:'Core idea to add: keep reading in a loop until EAGAIN or EOF — in edge-triggered mode there is no second notification for leftovers.'}
+};
+document.querySelectorAll('[data-check]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var q=btn.getAttribute('data-check');
+    var code=document.getElementById('code'+q).value;
+    var fb=document.getElementById('fb'+q);
+    var spec=CHECKS[q]; var got=[], missing=[];
+    spec.need.forEach(function(pair){ (pair[0].test(code)?got:missing).push(pair[1]); });
+    fb.className='feedback show '+(missing.length===0?'good':'hint');
+    fb.innerHTML='<strong>'+(missing.length===0?'That has the full shape of a correct solution. ':'Good start — '+got.length+' of '+spec.need.length+' key pieces found. ')+'</strong>'+
+      (got.length? '<br>✓ Found: '+got.join(' · ') : '')+
+      (missing.length? '<br>Still missing: '+missing.join(' · ')+'<br>'+spec.miss : '<br>Now run it against the test suite locally to confirm behaviour, and compare with the worked solution below.')+
+      '<br><span style="color:var(--muted)">This is a structural check of your code, not an execution — the full test suite is in the solution panel to run with python3.</span>';
+  });
+});
+document.querySelectorAll('[data-copy]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var q=btn.getAttribute('data-copy');
+    var ta=document.getElementById('code'+q);
+    ta.select();
+    if(navigator.clipboard){ navigator.clipboard.writeText(ta.value); }
+    btn.textContent='Copied ✓'; setTimeout(function(){btn.textContent='Copy my code';},1600);
+  });
+});
+</script>
+</body>
+</html>

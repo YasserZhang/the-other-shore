@@ -1,0 +1,1125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Linux epoll Interactive Tutorial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+    </style>
+    <style>
+      :root {
+        --bg: #f7f6f1;
+        --surface: #ffffff;
+        --surface-2: #efeee7;
+        --ink: #1c1e1a;
+        --muted: #5c6157;
+        --line: #d9d7cb;
+        --accent: #0e7a5f;
+        --accent-ink: #ffffff;
+        --accent-soft: #e2f2ec;
+        --amber: #b45309;
+        --amber-soft: #fdf0dd;
+        --red: #b3352b;
+        --red-soft: #fbe9e7;
+        --sleep: #64748b;
+        --sleep-soft: #e8edf2;
+        --code-bg: #20241f;
+        --code-ink: #e8ead9;
+        --code-dim: #9aa48f;
+        --kernel-bg: #fdf6e9;
+        --kernel-line: #e3cf9e;
+        --user-bg: #eef4fb;
+        --user-line: #b9cfe6;
+        --shadow: 0 1px 2px rgba(28,30,26,.06), 0 8px 24px rgba(28,30,26,.06);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141613;
+          --surface: #1d201c;
+          --surface-2: #262924;
+          --ink: #eceee6;
+          --muted: #a3a89b;
+          --line: #3a3e37;
+          --accent: #3ec79e;
+          --accent-ink: #0c1a14;
+          --accent-soft: #173028;
+          --amber: #e8a04c;
+          --amber-soft: #38280f;
+          --red: #ef8a80;
+          --red-soft: #3a1d1a;
+          --sleep: #9db4c8;
+          --sleep-soft: #232c35;
+          --code-bg: #101210;
+          --code-ink: #e8ead9;
+          --code-dim: #8b927f;
+          --kernel-bg: #26200f;
+          --kernel-line: #57471f;
+          --user-bg: #16222e;
+          --user-line: #2e4a63;
+          --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: 17px;
+        line-height: 1.6;
+      }
+      .wrap { max-width: 1060px; margin: 0 auto; padding: 0 20px 80px; }
+      code, .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+      h1 { font-size: clamp(2rem, 6vw, 3.1rem); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 14px; font-weight: 700; }
+      h2 { font-size: clamp(1.45rem, 3.5vw, 1.9rem); line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 10px; }
+      h3 { font-size: 1.08rem; margin: 0 0 6px; }
+      p { margin: 0 0 14px; }
+      .muted { color: var(--muted); }
+      .small { font-size: .88rem; }
+
+      header.hero { padding: 48px 0 8px; }
+      .hero .lede { font-size: 1.15rem; max-width: 46em; color: var(--muted); }
+      .hero .lede strong { color: var(--ink); }
+      .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+      .tag {
+        font-family: "IBM Plex Mono", monospace; font-size: .78rem;
+        border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px;
+        background: var(--surface); color: var(--muted);
+      }
+      .tag b { color: var(--accent); font-weight: 600; }
+
+      section { margin-top: 56px; }
+      .sec-head { display: flex; align-items: baseline; gap: 14px; border-bottom: 2px solid var(--ink); padding-bottom: 8px; margin-bottom: 20px; }
+      .sec-num { font-family: "IBM Plex Mono", monospace; font-size: .85rem; color: var(--accent); font-weight: 600; white-space: nowrap; }
+      .sec-head p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+      .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 20px; }
+      .grid { display: grid; gap: 16px; }
+      .grid.c2 { grid-template-columns: 1fr 1fr; }
+      .grid.c3 { grid-template-columns: repeat(3, 1fr); }
+      @media (max-width: 760px) { .grid.c2, .grid.c3 { grid-template-columns: 1fr; } }
+
+      .callout { border-radius: 10px; padding: 16px 20px; margin: 18px 0; }
+      .callout.green { background: var(--accent-soft); border: 1px solid var(--accent); }
+      .callout.amber { background: var(--amber-soft); border: 1px solid var(--amber); }
+      .callout p:last-child { margin-bottom: 0; }
+      .callout .co-title { font-weight: 700; margin-bottom: 4px; }
+
+      /* ---------- code blocks ---------- */
+      .codeblock {
+        background: var(--code-bg); color: var(--code-ink);
+        border-radius: 10px; padding: 16px 18px; overflow-x: auto;
+        font-family: "IBM Plex Mono", monospace; font-size: .86rem; line-height: 1.65;
+        white-space: pre; margin: 0;
+      }
+      .codeblock .cm { color: var(--code-dim); }
+      .codeblock .kw { color: #f0b35e; }
+      .codeblock .fn { color: #7fd4ae; }
+      .syscall-card .sig { font-family: "IBM Plex Mono", monospace; font-size: .92rem; font-weight: 600; color: var(--accent); margin-bottom: 6px; word-break: break-word; }
+
+      /* ---------- cost visualizer ---------- */
+      .cost-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 18px; }
+      input[type="range"] { flex: 1 1 220px; accent-color: var(--accent); min-height: 2.25rem; }
+      .cost-readout { font-family: "IBM Plex Mono", monospace; font-weight: 600; }
+      .cost-row { display: grid; grid-template-columns: 130px 1fr 150px; gap: 12px; align-items: center; margin: 10px 0; }
+      .cost-row .who { font-family: "IBM Plex Mono", monospace; font-size: .85rem; font-weight: 600; }
+      .cost-bar-track { background: var(--surface-2); border-radius: 6px; height: 26px; overflow: hidden; }
+      .cost-bar { height: 100%; border-radius: 6px; transition: width .35s ease; }
+      .cost-bar.scan { background: var(--red); }
+      .cost-bar.epoll { background: var(--accent); }
+      .cost-row .amt { font-family: "IBM Plex Mono", monospace; font-size: .82rem; color: var(--muted); }
+      @media (max-width: 640px) {
+        .cost-row { grid-template-columns: 92px 1fr; }
+        .cost-row .amt { grid-column: 2; }
+      }
+
+      /* ---------- stage (shared by walkthrough + playground) ---------- */
+      .stage {
+        display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px;
+      }
+      @media (max-width: 820px) { .stage { grid-template-columns: 1fr; } }
+      .space { border-radius: 12px; padding: 14px; position: relative; overflow: hidden; }
+      .space.userspace { background: var(--user-bg); border: 1.5px solid var(--user-line); }
+      .space.kernel { background: var(--kernel-bg); border: 1.5px solid var(--kernel-line); }
+      .space-label {
+        font-family: "IBM Plex Mono", monospace; font-size: .72rem; font-weight: 600;
+        letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+      }
+      .thread-box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+      .thread-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-weight: 600; font-size: .95rem; }
+      .badge {
+        font-family: "IBM Plex Mono", monospace; font-size: .72rem; font-weight: 600;
+        border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+      }
+      .badge.running { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+      .badge.sleeping { background: var(--sleep-soft); color: var(--sleep); border: 1px solid var(--sleep); }
+      .badge.runnable { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber); }
+      .appcode { font-family: "IBM Plex Mono", monospace; font-size: .8rem; line-height: 1.5; }
+      .cline { padding: 3px 8px; border-radius: 6px; color: var(--muted); transition: background .3s, color .3s; white-space: pre-wrap; word-break: break-word; }
+      .cline.active { background: var(--accent-soft); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+      .cline.done { color: var(--ink); }
+      .cline .cm { opacity: .65; }
+      .appbuf { margin-top: 10px; font-family: "IBM Plex Mono", monospace; font-size: .8rem; border-top: 1px dashed var(--line); padding-top: 8px; }
+      .appbuf .payload { color: var(--accent); font-weight: 600; }
+
+      .epollbox { background: var(--surface); border: 1.5px solid var(--amber); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; transition: box-shadow .3s; }
+      .epollbox.flash { box-shadow: 0 0 0 4px var(--amber-soft), 0 0 0 5px var(--amber); }
+      .epollbox-head { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: .9rem; margin-bottom: 8px; }
+      .epollbox-head .dim { color: var(--muted); font-weight: 400; font-size: .78rem; }
+      .estruct { display: grid; grid-template-columns: 148px 1fr; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px dashed var(--line); }
+      .estruct:first-of-type { border-top: none; }
+      .estruct .lbl { font-family: "IBM Plex Mono", monospace; font-size: .74rem; color: var(--muted); }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; align-items: center; }
+      .chip {
+        font-family: "IBM Plex Mono", monospace; font-size: .76rem; font-weight: 600;
+        border-radius: 6px; padding: 3px 9px; border: 1.5px solid var(--ink);
+        background: var(--surface); animation: chipin .35s ease;
+      }
+      .chip.ready { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+      .chip.sleepchip { border-color: var(--sleep); color: var(--sleep); background: var(--sleep-soft); }
+      .empty-note { font-size: .78rem; color: var(--muted); font-style: italic; }
+      @keyframes chipin { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+      .sockets { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+      .socket { background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; transition: box-shadow .3s, border-color .3s; }
+      .socket.hot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+      .socket .sname { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: .88rem; display: flex; justify-content: space-between; align-items: center; }
+      .socket .sname .fd { color: var(--muted); font-weight: 400; font-size: .74rem; }
+      .bufbar { display: flex; gap: 3px; margin: 8px 0 6px; }
+      .bufseg { flex: 1; height: 14px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--line); transition: background .3s; }
+      .bufseg.full { background: var(--accent); border-color: var(--accent); }
+      .hookline { font-family: "IBM Plex Mono", monospace; font-size: .7rem; color: var(--muted); min-height: 1.1em; }
+      .hookline .cb { color: var(--amber); font-weight: 600; }
+      .hookline.flash { animation: cbflash .8s ease; }
+      @keyframes cbflash { 0%,100% { background: transparent; } 30% { background: var(--amber-soft); } }
+
+      .packet {
+        position: absolute; width: 18px; height: 18px; border-radius: 50%;
+        background: var(--red); border: 2.5px solid var(--surface);
+        box-shadow: 0 2px 8px rgba(0,0,0,.3);
+        opacity: 0; pointer-events: none; z-index: 5;
+        transition: left 1s ease, top 1s ease, opacity .3s;
+      }
+      .packet.show { opacity: 1; }
+
+      /* ---------- walkthrough controls ---------- */
+      .walk-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0 6px; }
+      .btn {
+        font-family: inherit; font-size: .95rem; font-weight: 600; cursor: pointer;
+        border-radius: 8px; border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink);
+        padding: 8px 18px; min-height: 2.75rem;
+      }
+      .btn:hover { background: var(--surface-2); }
+      .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .btn.primary:hover { filter: brightness(1.08); }
+      .btn:disabled { opacity: .4; cursor: default; }
+      .btn.small { padding: 6px 12px; font-size: .85rem; min-height: 2.5rem; }
+      .step-dots { display: flex; gap: 6px; flex-wrap: wrap; }
+      .step-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); background: transparent; padding: 0; min-height: 0; cursor: pointer; }
+      .step-dot.on { background: var(--accent); border-color: var(--accent); }
+      .step-panel { margin-top: 12px; }
+      .step-panel h3 { font-size: 1.15rem; }
+      .step-panel h3 .kfn { color: var(--amber); font-family: "IBM Plex Mono", monospace; font-size: .95rem; }
+      .progress-line { font-family: "IBM Plex Mono", monospace; font-size: .8rem; color: var(--muted); }
+
+      /* ---------- playground ---------- */
+      .seg-control { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 9px; overflow: hidden; }
+      .seg-control button {
+        font-family: inherit; font-weight: 600; font-size: .88rem; cursor: pointer;
+        border: none; background: var(--surface); color: var(--ink); padding: 8px 14px; min-height: 2.6rem;
+      }
+      .seg-control button.on { background: var(--ink); color: var(--bg); }
+      .pg-controls { display: flex; flex-wrap: wrap; gap: 18px 26px; margin-bottom: 14px; }
+      .pg-controls .ctl-group .ctl-label { font-family: "IBM Plex Mono", monospace; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+      .packet-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+      .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 14px; }
+      .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-align: center; }
+      .stat .num { font-family: "IBM Plex Mono", monospace; font-size: 1.5rem; font-weight: 600; color: var(--accent); }
+      .stat .num.warn { color: var(--red); }
+      .stat .cap { font-size: .76rem; color: var(--muted); }
+      .log {
+        background: var(--code-bg); color: var(--code-ink); border-radius: 10px;
+        font-family: "IBM Plex Mono", monospace; font-size: .8rem; line-height: 1.7;
+        padding: 14px 16px; height: 210px; overflow-y: auto; margin-top: 14px;
+      }
+      .log .t { color: var(--code-dim); }
+      .log .k { color: #f0b35e; }
+      .log .g { color: #7fd4ae; }
+      .log .r { color: #ef8a80; }
+      .log div { animation: chipin .25s ease; }
+
+      /* ---------- tables ---------- */
+      .tbl { width: 100%; border-collapse: collapse; font-size: .93rem; }
+      .tbl th, .tbl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      .tbl th { font-family: "IBM Plex Mono", monospace; font-size: .8rem; letter-spacing: .04em; }
+      .tbl td:first-child { font-family: "IBM Plex Mono", monospace; font-weight: 600; white-space: nowrap; }
+      @media (max-width: 640px) {
+        .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
+        .tbl thead { display: none; }
+        .tbl tr { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; padding: 6px 0; background: var(--surface); }
+        .tbl td { border-bottom: none; padding: 4px 14px; }
+        .tbl td:first-child { padding-top: 8px; }
+      }
+
+      /* ---------- quiz ---------- */
+      .quiz-q { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 14px; }
+      .quiz-q .qtext { font-weight: 600; margin-bottom: 10px; }
+      .quiz-q .qtext .qn { color: var(--accent); font-family: "IBM Plex Mono", monospace; margin-right: 8px; }
+      .opts { display: grid; gap: 8px; }
+      .opt {
+        font-family: inherit; font-size: .95rem; text-align: left; cursor: pointer;
+        border: 1.5px solid var(--line); background: var(--bg); color: var(--ink);
+        border-radius: 8px; padding: 10px 14px; min-height: 2.75rem; line-height: 1.45;
+      }
+      .opt:hover { border-color: var(--ink); }
+      .opt.correct { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+      .opt.wrong { border-color: var(--red); background: var(--red-soft); }
+      .opt:disabled { cursor: default; }
+      .explain { display: none; margin-top: 10px; font-size: .92rem; background: var(--surface-2); border-radius: 8px; padding: 10px 14px; }
+      .explain.show { display: block; }
+      .quiz-score { font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: 1.05rem; text-align: center; padding: 14px; }
+
+      footer { margin-top: 64px; border-top: 2px solid var(--ink); padding-top: 20px; }
+      .takeaways { columns: 2; column-gap: 28px; }
+      @media (max-width: 640px) { .takeaways { columns: 1; } }
+      .takeaways li { margin-bottom: 10px; break-inside: avoid; }
+      ul.tight { margin: 0 0 14px; padding-left: 22px; }
+      ul.tight li { margin-bottom: 6px; }
+      @media (prefers-reduced-motion: reduce) {
+        * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+        html { scroll-behavior: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+
+      <header class="hero">
+        <h1>epoll, from the inside out</h1>
+        <p class="lede">One thread, ten thousand sockets, zero busy-waiting. <strong>epoll</strong> is how Linux servers sleep until the exact moment data arrives — then wake up knowing precisely which connection is ready. This tutorial follows a single packet on its full journey: into a socket's receive buffer, through a kernel callback you registered earlier, onto a ready list, and back out to your code. Play with every stage.</p>
+        <div class="hero-meta">
+          <span class="tag">skill level · <b>systems</b></span>
+          <span class="tag">you will run · <b>2 simulations</b></span>
+          <span class="tag">kernel source · <b>fs/eventpoll.c</b></span>
+          <span class="tag">ends with · <b>a quiz</b></span>
+        </div>
+      </header>
+
+      <!-- ============ 1. THE PROBLEM ============ -->
+      <section id="problem">
+        <div class="sec-head">
+          <span class="sec-num">01</span>
+          <div>
+            <h2>The problem: watching 10,000 doors at once</h2>
+            <p>A server holds thousands of mostly-idle connections. Data can arrive on any of them, at any time. How does one thread know where to look?</p>
+          </div>
+        </div>
+        <p>The naive answers are <code>select()</code> and <code>poll()</code>. On <em>every</em> call, you hand the kernel the full list of file descriptors you care about, and the kernel walks the entire list checking each one for readiness — then hands the whole list back. With 10,000 connections and only 3 active, you pay for 10,000 checks to learn about 3 events. The cost grows linearly with connections, not with activity.</p>
+        <p><strong>epoll flips the model.</strong> You register your interest <em>once</em>. After that, each socket tells the kernel the moment it becomes ready, and <code>epoll_wait()</code> hands you only the ready ones. Drag the slider and watch the per-call work diverge:</p>
+        <div class="card">
+          <div class="cost-controls">
+            <label for="cost-slider" class="cost-readout">Connections: <span id="cost-n">1,000</span></label>
+            <input type="range" id="cost-slider" min="2" max="5" step="0.01" value="3" aria-label="Number of connections, logarithmic scale" />
+            <span class="small muted">assuming 3 connections are actually active</span>
+          </div>
+          <div class="cost-row">
+            <span class="who">select / poll</span>
+            <div class="cost-bar-track"><div class="cost-bar scan" id="bar-scan"></div></div>
+            <span class="amt" id="amt-scan"></span>
+          </div>
+          <div class="cost-row">
+            <span class="who">epoll</span>
+            <div class="cost-bar-track"><div class="cost-bar epoll" id="bar-epoll"></div></div>
+            <span class="amt" id="amt-epoll"></span>
+          </div>
+          <p class="small muted" style="margin:10px 0 0">Conceptual illustration of per-call work (log scale): the scanning calls examine every registered fd on every call; epoll copies out only the events that are actually ready. The gap is why a busy <code>poll()</code> loop burns CPU on idle connections while epoll stays asleep.</p>
+        </div>
+      </section>
+
+      <!-- ============ 2. THE THREE CALLS ============ -->
+      <section id="calls">
+        <div class="sec-head">
+          <span class="sec-num">02</span>
+          <div>
+            <h2>The whole API is three calls</h2>
+            <p>Create an instance, register interest once, then wait. Everything else in this tutorial is what those three lines set in motion.</p>
+          </div>
+        </div>
+        <div class="grid c3">
+          <div class="card syscall-card">
+            <div class="sig">int epoll_create1(0)</div>
+            <p class="small">Creates an <strong>epoll instance</strong> in the kernel and returns a file descriptor for it. The instance is a kernel object (a <code>struct eventpoll</code>) that will hold your interest list and ready list. It lives until you close the fd.</p>
+          </div>
+          <div class="card syscall-card">
+            <div class="sig">epoll_ctl(epfd, ADD, fd, &amp;ev)</div>
+            <p class="small">Registers (or with <code>MOD</code>/<code>DEL</code>, changes/removes) one fd and the events you care about — <code>EPOLLIN</code>, <code>EPOLLOUT</code>, …. This is the call that plants a callback inside the target file's wait queue. You call it <em>once per connection</em>, not once per wait.</p>
+          </div>
+          <div class="card syscall-card">
+            <div class="sig">int epoll_wait(epfd, evs, n, timeout)</div>
+            <p class="small">Sleeps until at least one registered fd is ready (or the timeout expires), then copies <em>only the ready events</em> into your array and returns how many there were. This is the call your event loop lives inside.</p>
+          </div>
+        </div>
+        <p style="margin-top:16px">The canonical shape of every epoll program — a web server, a proxy, a chat backend — is this loop:</p>
+        <pre class="codeblock"><span class="kw">int</span> epfd = <span class="fn">epoll_create1</span>(0);
+<span class="kw">struct</span> epoll_event ev = { .events = EPOLLIN, .data.fd = listen_fd };
+<span class="fn">epoll_ctl</span>(epfd, EPOLL_CTL_ADD, listen_fd, &amp;ev);
+
+<span class="kw">struct</span> epoll_event events[64];
+<span class="kw">for</span> (;;) {
+    <span class="kw">int</span> n = <span class="fn">epoll_wait</span>(epfd, events, 64, -1);   <span class="cm">// sleep here</span>
+    <span class="kw">for</span> (<span class="kw">int</span> i = 0; i &lt; n; i++)
+        <span class="fn">handle</span>(events[i].data.fd);              <span class="cm">// only ready fds</span>
+}</pre>
+      </section>
+
+      <!-- ============ 3. INSIDE THE KERNEL ============ -->
+      <section id="inside">
+        <div class="sec-head">
+          <span class="sec-num">03</span>
+          <div>
+            <h2>Inside the kernel: three structures and a callback</h2>
+            <p>epoll's speed is not magic — it's bookkeeping done at the right moment. These are the moving parts, all in <code>fs/eventpoll.c</code>.</p>
+          </div>
+        </div>
+        <div class="grid c2">
+          <div class="card">
+            <h3><code>struct eventpoll</code> — the instance</h3>
+            <p class="small">Created by <code>epoll_create1()</code>. It owns three things: a red-black tree of everything you're watching, a list of what's ready right now, and a wait queue where threads sleep. One instance can watch hundreds of thousands of fds.</p>
+          </div>
+          <div class="card">
+            <h3>Interest list — the red-black tree</h3>
+            <p class="small">Every <code>epoll_ctl(ADD)</code> inserts an <code>epitem</code> (one per registered fd) into the tree, keyed by fd. Lookups and removals are O(log n), and — crucially — the kernel keeps this list <em>persistently</em>, so it never has to be re-uploaded or re-scanned per wait.</p>
+          </div>
+          <div class="card">
+            <h3>Ready list — <code>rdllist</code></h3>
+            <p class="small">A simple linked list of <code>epitem</code>s that are ready <em>right now</em>. <code>epoll_wait()</code> only ever touches this list: if it's non-empty, events are copied out immediately; if it's empty, the caller sleeps. An item appears on it at most once, no matter how many packets arrive.</p>
+          </div>
+          <div class="card">
+            <h3><code>ep_poll_callback()</code> — the planted hook</h3>
+            <p class="small">At registration time, epoll adds a wait-queue entry to the <em>target file's own wait queue</em> (for a socket, the queue woken whenever data lands). That entry's callback is <code>ep_poll_callback()</code>. The socket doesn't know about epoll; it just wakes its wait queue, and epoll's function happens to be on it.</p>
+          </div>
+        </div>
+        <div class="callout green">
+          <p class="co-title">The key insight: two consecutive notifications</p>
+          <p>When data arrives, notification #1 fires <em>inside the socket's wake-up path</em> and runs <code>ep_poll_callback()</code> — in kernel context, while your application thread is still asleep. Only after the callback has filed the fd on the ready list does notification #2 happen: the callback wakes epoll's own wait queue, making your thread runnable. Data → callback → ready list → wake-up. The walkthrough below plays this out frame by frame.</p>
+        </div>
+      </section>
+
+      <!-- ============ 4. GUIDED WALKTHROUGH ============ -->
+      <section id="walkthrough">
+        <div class="sec-head">
+          <span class="sec-num">04</span>
+          <div>
+            <h2>The main event: one packet's full journey</h2>
+            <p>Step through it, or press Play. Socket A is registered with epoll; socket B is not — watch what that difference means when data arrives.</p>
+          </div>
+        </div>
+
+        <div class="stage" id="g-stage">
+          <div class="space userspace">
+            <div class="space-label">User space</div>
+            <div class="thread-box">
+              <div class="thread-head"><span>Application thread</span><span class="badge running" id="g-thread-state">Running</span></div>
+              <div class="appcode" id="g-code">
+                <div class="cline" data-line="1">int epfd = epoll_create1(0);</div>
+                <div class="cline" data-line="2">epoll_ctl(epfd, EPOLL_CTL_ADD, sockA, &amp;ev); <span class="cm">// ev.events = EPOLLIN</span></div>
+                <div class="cline" data-line="3">int n = epoll_wait(epfd, events, 64, -1);</div>
+                <div class="cline" data-line="4">recv(sockA, buf, sizeof buf, 0);</div>
+              </div>
+              <div class="appbuf" id="g-appbuf">events[] array: <span class="muted">— nothing yet —</span></div>
+            </div>
+          </div>
+          <div class="space kernel" id="g-kernel">
+            <div class="space-label">Kernel space</div>
+            <div class="epollbox" id="g-epollbox">
+              <div class="epollbox-head">struct eventpoll <span class="dim">— the epoll instance</span></div>
+              <div class="estruct"><span class="lbl">interest · rbtree</span><div class="chips" id="g-rbtree"><span class="empty-note">empty</span></div></div>
+              <div class="estruct"><span class="lbl">ready · rdllist</span><div class="chips" id="g-ready"><span class="empty-note">empty</span></div></div>
+              <div class="estruct"><span class="lbl">wait queue · wq</span><div class="chips" id="g-wq"><span class="empty-note">nobody waiting</span></div></div>
+            </div>
+            <div class="sockets">
+              <div class="socket" id="g-sockA">
+                <div class="sname"><span>Socket A</span><span class="fd">fd 5 · TCP</span></div>
+                <div class="bufbar" id="g-bufA"></div>
+                <div class="hookline" id="g-hookA">wait queue: <span class="muted">(no epoll hook)</span></div>
+              </div>
+              <div class="socket" id="g-sockB">
+                <div class="sname"><span>Socket B</span><span class="fd">fd 6 · TCP</span></div>
+                <div class="bufbar" id="g-bufB"></div>
+                <div class="hookline">wait queue: <span class="muted">(not registered)</span></div>
+              </div>
+            </div>
+            <div class="packet" id="g-packet"></div>
+          </div>
+        </div>
+
+        <div class="walk-controls">
+          <button class="btn" id="g-prev">← Back</button>
+          <button class="btn primary" id="g-play">▶ Play</button>
+          <button class="btn" id="g-next">Next step →</button>
+          <span class="progress-line" id="g-progress"></span>
+          <span class="step-dots" id="g-dots"></span>
+        </div>
+        <div class="card step-panel">
+          <h3 id="g-step-title"></h3>
+          <div id="g-step-body"></div>
+        </div>
+      </section>
+
+      <!-- ============ 5. PLAYGROUND ============ -->
+      <section id="playground">
+        <div class="sec-head">
+          <span class="sec-num">05</span>
+          <div>
+            <h2>The lab: level-triggered vs edge-triggered</h2>
+            <p>Three registered sockets. Fire packets at them, run <code>epoll_wait()</code>, and watch the ready list. Then flip to edge-triggered mode and try to break it — that's where the real understanding lives.</p>
+          </div>
+        </div>
+
+        <div class="pg-controls">
+          <div class="ctl-group">
+            <div class="ctl-label">Trigger mode</div>
+            <div class="seg-control" id="pg-mode">
+              <button class="on" data-mode="LT">Level-triggered (default)</button>
+              <button data-mode="ET">Edge-triggered · EPOLLET</button>
+            </div>
+          </div>
+          <div class="ctl-group">
+            <div class="ctl-label">When an event fires, the app reads…</div>
+            <div class="seg-control" id="pg-read">
+              <button class="on" data-read="one">1 chunk, then loops</button>
+              <button data-read="drain">until EAGAIN (drain)</button>
+            </div>
+          </div>
+          <div class="ctl-group">
+            <div class="ctl-label">Inject traffic</div>
+            <div class="packet-btns">
+              <button class="btn small" data-packet="A">Packet → A</button>
+              <button class="btn small" data-packet="B">Packet → B</button>
+              <button class="btn small" data-packet="C">Packet → C</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="space userspace">
+            <div class="space-label">User space</div>
+            <div class="thread-box">
+              <div class="thread-head"><span>Application thread</span><span class="badge running" id="pg-thread-state">Running</span></div>
+              <div class="appcode">
+                <div class="cline" id="pg-line-wait">n = epoll_wait(epfd, events, 64, -1);</div>
+                <div class="cline" id="pg-line-recv">for each event: recv(fd, buf, CHUNK, 0);</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                <button class="btn primary" id="pg-wait">Run epoll_wait()</button>
+                <button class="btn" id="pg-reset">Reset lab</button>
+              </div>
+              <p class="small muted" id="pg-hint" style="margin:12px 0 0">Send a packet, then run epoll_wait().</p>
+            </div>
+          </div>
+          <div class="space kernel">
+            <div class="space-label">Kernel space</div>
+            <div class="epollbox">
+              <div class="epollbox-head">struct eventpoll <span class="dim">— A, B, C all registered</span></div>
+              <div class="estruct"><span class="lbl">interest · rbtree</span><div class="chips"><span class="chip">A</span><span class="chip">B</span><span class="chip">C</span></div></div>
+              <div class="estruct"><span class="lbl">ready · rdllist</span><div class="chips" id="pg-ready"><span class="empty-note">empty</span></div></div>
+              <div class="estruct"><span class="lbl">wait queue · wq</span><div class="chips" id="pg-wq"><span class="empty-note">nobody waiting</span></div></div>
+            </div>
+            <div class="sockets" id="pg-sockets"></div>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="num" id="st-callbacks">0</div><div class="cap">ep_poll_callback() runs</div></div>
+          <div class="stat"><div class="num" id="st-waits">0</div><div class="cap">epoll_wait() calls</div></div>
+          <div class="stat"><div class="num" id="st-events">0</div><div class="cap">events delivered</div></div>
+          <div class="stat"><div class="num" id="st-chunks">0</div><div class="cap">chunks read by app</div></div>
+          <div class="stat"><div class="num" id="st-stuck">0</div><div class="cap">chunks stranded in kernel</div></div>
+        </div>
+        <div class="log" id="pg-log" aria-live="polite"></div>
+
+        <div class="callout amber">
+          <p class="co-title">The experiment that teaches edge-triggered mode</p>
+          <p>Set mode to <strong>Edge-triggered</strong> and reading to <strong>1 chunk</strong>. Send <em>one</em> packet to A (3 chunks arrive), then run <code>epoll_wait()</code> twice. The first call delivers A and the app reads 1 chunk. The second call delivers <em>nothing</em> — 2 chunks sit stranded in the kernel, and no new edge will ever announce them. They wait until a <em>new</em> packet changes A's state again. Now switch reading to <strong>drain until EAGAIN</strong> — the only safe pattern with <code>EPOLLET</code> (and it requires non-blocking fds, or the final <code>recv()</code> would block instead of returning <code>EAGAIN</code>).</p>
+        </div>
+      </section>
+
+      <!-- ============ 6. FLAGS ============ -->
+      <section id="flags">
+        <div class="sec-head">
+          <span class="sec-num">06</span>
+          <div>
+            <h2>Event flags cheat sheet</h2>
+            <p>What you put in <code>ev.events</code> at registration time — and the two that arrive whether you asked or not.</p>
+          </div>
+        </div>
+        <div class="card" style="padding:6px 0">
+          <table class="tbl">
+            <thead><tr><th>Flag</th><th>Meaning</th><th>When you use it</th></tr></thead>
+            <tbody>
+              <tr><td>EPOLLIN</td><td>The fd is readable — data (or a pending connection, on a listener) is available.</td><td>Almost every registration. The workhorse.</td></tr>
+              <tr><td>EPOLLOUT</td><td>The fd is writable — send buffer has room.</td><td>Only when a non-blocking <code>send()</code> returned <code>EAGAIN</code>; sockets are writable most of the time, so registering it permanently would spin.</td></tr>
+              <tr><td>EPOLLET</td><td>Edge-triggered delivery instead of the default level-triggered.</td><td>High-throughput loops that always drain to <code>EAGAIN</code> on non-blocking fds. Fewer wake-ups, sharper edges.</td></tr>
+              <tr><td>EPOLLONESHOT</td><td>After one event is delivered, the registration disables itself until re-armed with <code>epoll_ctl(MOD)</code>.</td><td>Multi-threaded servers: guarantees one thread at a time handles a connection.</td></tr>
+              <tr><td>EPOLLEXCLUSIVE</td><td>Wake only one of several processes/threads that registered the same fd on shared epoll instances.</td><td>Multi-process accept loops — prevents the thundering herd.</td></tr>
+              <tr><td>EPOLLRDHUP</td><td>The peer closed its writing side (half-close).</td><td>Detecting that a client will send no more data without reading EOF yourself.</td></tr>
+              <tr><td>EPOLLERR · EPOLLHUP</td><td>Error condition / full hang-up. <strong>Always reported</strong>, even if you didn't request them.</td><td>Check for them in every event you receive; they mean the fd is done.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============ 7. COMPARISON ============ -->
+      <section id="compare">
+        <div class="sec-head">
+          <span class="sec-num">07</span>
+          <div>
+            <h2>select vs poll vs epoll</h2>
+            <p>Same job, three generations of mechanism.</p>
+          </div>
+        </div>
+        <div class="card" style="padding:6px 0">
+          <table class="tbl">
+            <thead><tr><th></th><th>select</th><th>poll</th><th>epoll</th></tr></thead>
+            <tbody>
+              <tr><td>Interest set lives…</td><td>In user space; re-copied and rebuilt every call</td><td>In user space; re-copied every call</td><td><strong>In the kernel</strong> (rbtree), registered once</td></tr>
+              <tr><td>Per-call cost</td><td>O(n) scan of all watched fds</td><td>O(n) scan of all watched fds</td><td>O(ready) — proportional to events delivered</td></tr>
+              <tr><td>Max fds</td><td>FD_SETSIZE, typically 1024</td><td>No fixed limit</td><td>No fixed limit (bounded by memory)</td></tr>
+              <tr><td>Readiness model</td><td>Level-triggered</td><td>Level-triggered</td><td>Level-triggered, or edge-triggered with EPOLLET</td></tr>
+              <tr><td>How readiness is found</td><td>Kernel polls every fd each call</td><td>Kernel polls every fd each call</td><td>Each fd <em>pushes</em> readiness via ep_poll_callback()</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small muted">On other platforms the same idea wears different names: <code>kqueue</code> on BSD/macOS, IOCP on Windows, and <code>io_uring</code> — Linux's newer completion-based model — as the next step beyond readiness notification.</p>
+      </section>
+
+      <!-- ============ 8. REAL CODE ============ -->
+      <section id="code">
+        <div class="sec-head">
+          <span class="sec-num">08</span>
+          <div>
+            <h2>Putting it together: an edge-triggered echo loop</h2>
+            <p>The pattern real servers (nginx, Redis, Netty's Linux transport) are built on. Note the three rules EPOLLET imposes.</p>
+          </div>
+        </div>
+        <pre class="codeblock"><span class="cm">// Rule 1: every fd is non-blocking, or a drain loop can stall the thread.</span>
+<span class="fn">set_nonblocking</span>(conn_fd);
+
+<span class="kw">struct</span> epoll_event ev = { .events = EPOLLIN | EPOLLET, .data.fd = conn_fd };
+<span class="fn">epoll_ctl</span>(epfd, EPOLL_CTL_ADD, conn_fd, &amp;ev);
+
+<span class="kw">for</span> (;;) {
+    <span class="kw">int</span> n = <span class="fn">epoll_wait</span>(epfd, events, 64, -1);
+    <span class="kw">for</span> (<span class="kw">int</span> i = 0; i &lt; n; i++) {
+        <span class="kw">int</span> fd = events[i].data.fd;
+        <span class="cm">// Rule 2: with EPOLLET, loop until the well is dry…</span>
+        <span class="kw">for</span> (;;) {
+            ssize_t r = <span class="fn">recv</span>(fd, buf, <span class="kw">sizeof</span> buf, 0);
+            <span class="kw">if</span> (r &gt; 0) { <span class="fn">echo_back</span>(fd, buf, r); <span class="kw">continue</span>; }
+            <span class="kw">if</span> (r &lt; 0 &amp;&amp; errno == EAGAIN) <span class="kw">break</span>;  <span class="cm">// …dry. Safe to wait again.</span>
+            <span class="fn">close</span>(fd); <span class="kw">break</span>;                        <span class="cm">// EOF or error: fd is done.</span>
+        }
+        <span class="cm">// Rule 3: never assume one recv() got everything — a partial</span>
+        <span class="cm">// read in ET mode is data you may never be told about again.</span>
+    }
+}</pre>
+      </section>
+
+      <!-- ============ 9. QUIZ ============ -->
+      <section id="quiz">
+        <div class="sec-head">
+          <span class="sec-num">09</span>
+          <div>
+            <h2>Check your understanding</h2>
+            <p>Seven questions. If you can explain <em>why</em> each answer is right, you understand epoll in and out.</p>
+          </div>
+        </div>
+        <div id="quiz-box"></div>
+        <div class="quiz-score" id="quiz-score"></div>
+      </section>
+
+      <footer>
+        <h2>Six things to keep forever</h2>
+        <ul class="takeaways">
+          <li><strong>Register once, wait cheap.</strong> The interest list lives in the kernel (rbtree); epoll_wait only ever touches the ready list.</li>
+          <li><strong>Two notifications, in order.</strong> Data arrival runs <code>ep_poll_callback()</code> first — your thread still asleep — and only then is your thread woken.</li>
+          <li><strong>Runnable ≠ running.</strong> wake_up makes the thread eligible; the scheduler decides when it actually gets a CPU.</li>
+          <li><strong>Level-triggered forgives.</strong> Unread data re-fires epoll_wait. It's the default, and the right choice until profiling says otherwise.</li>
+          <li><strong>Edge-triggered demands.</strong> Non-blocking fds, and drain until <code>EAGAIN</code> — every time, no exceptions.</li>
+          <li><strong>The ready list dedups.</strong> Five packets on one socket = one entry, one event. Readiness is a state, not a count.</li>
+        </ul>
+        <p class="small muted" style="margin-top:18px">Go deeper: <code>man 7 epoll</code>, <code>man 2 epoll_wait</code>, and the source itself — <code>fs/eventpoll.c</code> is famously readable for kernel code. Then look at how Redis's <code>ae_epoll.c</code> or nginx's <code>ngx_epoll_module.c</code> wrap it.</p>
+      </footer>
+    </div>
+
+    <script>
+
+      "use strict";
+      var $ = function (id) { return document.getElementById(id); };
+
+      /* ================= 1. Cost visualizer ================= */
+      (function () {
+        var slider = $("cost-slider"), nEl = $("cost-n");
+        var barScan = $("bar-scan"), barEpoll = $("bar-epoll");
+        var amtScan = $("amt-scan"), amtEpoll = $("amt-epoll");
+        function fmt(n) { return n.toLocaleString("en-US"); }
+        function render() {
+          var n = Math.round(Math.pow(10, parseFloat(slider.value)));
+          nEl.textContent = fmt(n);
+          // Log-scale widths so both bars stay visible across 100..100,000.
+          var wScan = Math.min(100, (Math.log10(n) / 5) * 100);
+          var wEpoll = Math.max(2.5, (Math.log10(3) / 5) * 100);
+          barScan.style.width = wScan + "%";
+          barEpoll.style.width = wEpoll + "%";
+          amtScan.textContent = fmt(n) + " fds scanned";
+          amtEpoll.textContent = "3 events copied out";
+        }
+        slider.addEventListener("input", render);
+        render();
+      })();
+
+      /* ================= Shared helpers ================= */
+      function bufHTML(filled, total) {
+        var s = "";
+        for (var i = 0; i < total; i++) s += '<div class="bufseg' + (i < filled ? " full" : "") + '"></div>';
+        return s;
+      }
+      function chipsHTML(items, emptyText) {
+        if (!items.length) return '<span class="empty-note">' + emptyText + "</span>";
+        return items.map(function (c) {
+          return '<span class="chip ' + (c.cls || "") + '">' + c.text + "</span>";
+        }).join("");
+      }
+      function setBadge(el, state) {
+        el.className = "badge " + state;
+        el.textContent = state === "running" ? "Running" : state === "sleeping" ? "Sleeping in epoll_wait" : "Runnable — awaiting CPU";
+      }
+
+      /* ================= 2. Guided walkthrough ================= */
+      (function () {
+        var TOTAL_SEG = 6;
+        $("g-bufA").innerHTML = bufHTML(0, TOTAL_SEG);
+        $("g-bufB").innerHTML = bufHTML(0, TOTAL_SEG);
+
+        var HOOK_OFF = 'wait queue: <span class="muted">(no epoll hook)</span>';
+        var HOOK_ON = 'wait queue: <span class="cb">ep_poll_callback</span> hooked';
+
+        // Each step fully describes the scene.
+        var steps = [
+          {
+            title: "Meet the cast",
+            body: "<p>On the right, the kernel: two TCP sockets, A and B. Neither is registered with epoll yet, and no epoll instance exists. On the left, your application thread, about to run four lines of code. By the end of this walkthrough, a packet will travel from the network into your app's buffer — and you'll see every hand-off it makes on the way.</p><p>Press <strong>Next step</strong> (or Play) to begin.</p>",
+            scene: { thread: "running", line: 0, rbtree: [], ready: [], wq: [], bufA: 0, bufB: 0, hook: false, packet: null, appbuf: null, hotA: false, flashEp: false, flashCb: false }
+          },
+          {
+            title: "Step 1 — Create the instance · <span class='kfn'>epoll_create1()</span>",
+            body: "<p>The first call allocates a <code>struct eventpoll</code> in the kernel and returns a file descriptor for it. Look at its three parts, all empty for now: the <strong>interest list</strong> (a red-black tree of everything you'll watch), the <strong>ready list</strong> (<code>rdllist</code> — fds ready right now), and a <strong>wait queue</strong> (<code>wq</code>) where threads will sleep.</p><p>This object is the whole trick. Instead of your program re-declaring its interest on every call (the select/poll way), the interest now <em>lives in the kernel</em>.</p>",
+            scene: { thread: "running", line: 1, rbtree: [], ready: [], wq: [], bufA: 0, bufB: 0, hook: false, packet: null, appbuf: null, hotA: false, flashEp: true, flashCb: false }
+          },
+          {
+            title: "Step 2 — Register socket A · <span class='kfn'>epoll_ctl(EPOLL_CTL_ADD)</span>",
+            body: "<p>Registration does two things. First, an <code>epitem</code> for socket A is inserted into the red-black tree. Second — the part nobody sees — epoll hooks a wait-queue entry into <strong>socket A's own wait queue</strong>, and that entry's callback function is <code>ep_poll_callback()</code>.</p><p>Socket B was never registered: no epitem, no hook. Remember that contrast when packets arrive. From now on, the kernel never needs to <em>ask</em> whether A is ready — A will <em>tell</em> it.</p>",
+            scene: { thread: "running", line: 2, rbtree: [{ text: "A · EPOLLIN" }], ready: [], wq: [], bufA: 0, bufB: 0, hook: true, packet: null, appbuf: null, hotA: false, flashEp: false, flashCb: false }
+          },
+          {
+            title: "Step 3 — Sleep · <span class='kfn'>epoll_wait()</span>",
+            body: "<p>Your thread calls <code>epoll_wait()</code>. The kernel checks the ready list: empty. So the thread is placed on the eventpoll's wait queue and put to sleep — descheduled, consuming no CPU at all. It could sleep for a millisecond or a month; the cost is the same.</p><p>Notice the symmetry: your thread now sleeps on <em>epoll's</em> wait queue, exactly as <code>ep_poll_callback</code> sits hooked on <em>socket A's</em> wait queue. Two wait queues, chained. That chain is the entire notification path.</p>",
+            scene: { thread: "sleeping", line: 3, rbtree: [{ text: "A · EPOLLIN" }], ready: [], wq: [{ text: "app thread", cls: "sleepchip" }], bufA: 0, bufB: 0, hook: true, packet: null, appbuf: null, hotA: false, flashEp: false, flashCb: false }
+          },
+          {
+            title: "Step 4 — A packet arrives",
+            body: "<p>A packet for socket A comes off the wire. The NIC raises an interrupt; the network stack (in softirq context) processes it and copies the payload into <strong>A's receive buffer</strong>. Socket A is now readable — a state change.</p><p>Your thread knows none of this. It's still asleep. Everything so far happened entirely inside the kernel's network path. Watch what the socket does next: it wakes up everyone on its wait queue…</p>",
+            scene: { thread: "sleeping", line: 3, rbtree: [{ text: "A · EPOLLIN" }], ready: [], wq: [{ text: "app thread", cls: "sleepchip" }], bufA: 3, bufB: 0, hook: true, packet: "A", appbuf: null, hotA: true, flashEp: false, flashCb: false }
+          },
+          {
+            title: "Step 5 — Notification #1: the callback fires · <span class='kfn'>ep_poll_callback()</span>",
+            body: "<p><strong>This is the critical moment.</strong> Waking A's wait queue runs every callback registered on it — and one of those functions is our previously planted <code>ep_poll_callback()</code>. It executes right here, in the kernel's notification path. It does <em>not</em> require the sleeping application thread to wake up first — the thread is still asleep while the callback runs.</p><p>The callback first checks that what happened matches the events A registered for (<code>EPOLLIN</code> — yes, data is readable). Its job is almost done; one thing remains.</p>",
+            scene: { thread: "sleeping", line: 3, rbtree: [{ text: "A · EPOLLIN" }], ready: [], wq: [{ text: "app thread", cls: "sleepchip" }], bufA: 3, bufB: 0, hook: true, packet: null, appbuf: null, hotA: true, flashEp: false, flashCb: true }
+          },
+          {
+            title: "Step 6 — Ready list, then notification #2: wake up · <span class='kfn'>wake_up_interruptible()</span>",
+            body: "<p>The callback adds A's <code>epitem</code> to epoll's <strong>ready list</strong> — if it isn't already there (five packets would still produce one entry; readiness is a state, not a count). <em>Then</em> it signals epoll's own wait queue: the second of the two consecutive notifications.</p><p>That wake-up makes your thread <strong>runnable</strong> — no longer sleeping, but not yet running. Runnable does not mean running immediately: the CPU scheduler decides when the thread gets CPU time. On a busy machine, that gap is real latency.</p>",
+            scene: { thread: "runnable", line: 3, rbtree: [{ text: "A · EPOLLIN" }], ready: [{ text: "A · EPOLLIN", cls: "ready" }], wq: [], bufA: 3, bufB: 0, hook: true, packet: null, appbuf: null, hotA: true, flashEp: true, flashCb: false }
+          },
+          {
+            title: "Step 7 — Return to user space · <span class='kfn'>epoll_wait()</span> returns",
+            body: "<p>The scheduler gives your thread a CPU. It resumes <em>inside</em> <code>epoll_wait()</code>, right where it fell asleep. The kernel re-checks the ready list, finds A's entry, copies the event — <code>{ events: EPOLLIN, data: sockA }</code> — into your user-space array, and <code>epoll_wait()</code> returns <strong>1</strong>.</p><p>Under level-triggered mode (the default), the entry leaves the ready list now, but if data remains unread, A will be re-added the next time <code>epoll_wait()</code> checks. Nothing is lost by reading lazily — that's LT's forgiveness.</p>",
+            scene: { thread: "running", line: 3, rbtree: [{ text: "A · EPOLLIN" }], ready: [], wq: [], bufA: 3, bufB: 0, hook: true, packet: null, appbuf: "{ EPOLLIN, sockA } → n = 1", hotA: false, flashEp: false, flashCb: false }
+          },
+          {
+            title: "Step 8 — Read the data · <span class='kfn'>recv()</span>",
+            body: "<p>Only now does your application touch the data: <code>recv()</code> copies the payload out of A's kernel receive buffer into your buffer. Then the loop repeats — back to <code>epoll_wait()</code>, back to sleep, at zero CPU cost until the next packet anywhere in your (possibly 100,000-strong) connection set.</p><p>And socket B? Data could sit in its buffer forever and epoll would never mention it. No registration, no callback, no event. <strong>epoll reports exactly what you registered for — nothing more, nothing less.</strong> Now head to the lab below and break things yourself.</p>",
+            scene: { thread: "running", line: 4, rbtree: [{ text: "A · EPOLLIN" }], ready: [], wq: [], bufA: 0, bufB: 0, hook: true, packet: null, appbuf: '"Hello, epoll!" received ✓', hotA: false, flashEp: false, flashCb: false }
+          }
+        ];
+
+        var idx = 0, timer = null;
+        var dotsBox = $("g-dots");
+        steps.forEach(function (_, i) {
+          var d = document.createElement("button");
+          d.className = "step-dot"; d.type = "button";
+          d.setAttribute("aria-label", "Go to step " + (i + 1));
+          d.addEventListener("click", function () { stopPlay(); go(i); });
+          dotsBox.appendChild(d);
+        });
+
+        function render() {
+          var st = steps[idx], sc = st.scene;
+          $("g-step-title").innerHTML = st.title;
+          $("g-step-body").innerHTML = st.body;
+          $("g-progress").textContent = "Step " + (idx + 1) + " of " + steps.length;
+          setBadge($("g-thread-state"), sc.thread);
+          var lines = $("g-code").querySelectorAll(".cline");
+          lines.forEach(function (ln) {
+            var n = parseInt(ln.getAttribute("data-line"), 10);
+            ln.classList.toggle("active", n === sc.line);
+            ln.classList.toggle("done", n < sc.line);
+          });
+          $("g-rbtree").innerHTML = chipsHTML(sc.rbtree, "empty");
+          $("g-ready").innerHTML = chipsHTML(sc.ready, "empty");
+          $("g-wq").innerHTML = chipsHTML(sc.wq, "nobody waiting");
+          $("g-bufA").innerHTML = bufHTML(sc.bufA, TOTAL_SEG);
+          $("g-bufB").innerHTML = bufHTML(sc.bufB, TOTAL_SEG);
+          $("g-hookA").innerHTML = sc.hook ? HOOK_ON : HOOK_OFF;
+          $("g-hookA").classList.toggle("flash", !!sc.flashCb);
+          $("g-sockA").classList.toggle("hot", !!sc.hotA);
+          $("g-epollbox").classList.toggle("flash", !!sc.flashEp);
+          var ab = $("g-appbuf");
+          if (sc.appbuf) ab.innerHTML = 'events[] / app buffer: <span class="payload">' + sc.appbuf + "</span>";
+          else ab.innerHTML = 'events[] array: <span class="muted">— nothing yet —</span>';
+          var pk = $("g-packet");
+          if (sc.packet) {
+            var kbox = $("g-kernel").getBoundingClientRect();
+            var sbox = $("g-sockA").getBoundingClientRect();
+            pk.style.left = "-30px"; pk.style.top = "40px";
+            pk.classList.add("show");
+            // Force reflow so the transition to the socket plays.
+            void pk.offsetWidth;
+            pk.style.left = (sbox.left - kbox.left + sbox.width / 2 - 9) + "px";
+            pk.style.top = (sbox.top - kbox.top - 8) + "px";
+            setTimeout(function () { pk.classList.remove("show"); }, 1150);
+          } else {
+            pk.classList.remove("show");
+          }
+          var dots = dotsBox.querySelectorAll(".step-dot");
+          dots.forEach(function (d, i) { d.classList.toggle("on", i <= idx); });
+          $("g-prev").disabled = idx === 0;
+          $("g-next").disabled = idx === steps.length - 1;
+          if (idx === steps.length - 1) stopPlay();
+        }
+        function go(i) { idx = Math.max(0, Math.min(steps.length - 1, i)); render(); }
+        function stopPlay() {
+          if (timer) { clearInterval(timer); timer = null; $("g-play").textContent = "▶ Play"; }
+        }
+        $("g-next").addEventListener("click", function () { stopPlay(); go(idx + 1); });
+        $("g-prev").addEventListener("click", function () { stopPlay(); go(idx - 1); });
+        $("g-play").addEventListener("click", function () {
+          if (timer) { stopPlay(); return; }
+          if (idx === steps.length - 1) idx = -1;
+          $("g-play").textContent = "⏸ Pause";
+          timer = setInterval(function () { go(idx + 1); }, 3400);
+          go(idx + 1);
+        });
+        render();
+      })();
+
+      /* ================= 3. Playground (LT vs ET lab) ================= */
+      (function () {
+        var NAMES = ["A", "B", "C"], SEG = 6, CHUNKS_PER_PACKET = 3;
+        var mode = "LT", readMode = "one";
+        var socks = {}, stats, clock;
+        var logEl = $("pg-log");
+
+        function freshState() {
+          socks = {};
+          NAMES.forEach(function (n) { socks[n] = { chunks: 0, inReady: false, etArmed: true }; });
+          stats = { callbacks: 0, waits: 0, events: 0, read: 0 };
+          clock = 0;
+        }
+
+        var sockBox = $("pg-sockets");
+        NAMES.forEach(function (n) {
+          var d = document.createElement("div");
+          d.className = "socket"; d.id = "pg-sock" + n;
+          d.innerHTML = '<div class="sname"><span>Socket ' + n + '</span><span class="fd">EPOLLIN</span></div>' +
+            '<div class="bufbar" id="pg-buf' + n + '"></div>' +
+            '<div class="hookline">wq: <span class="cb">ep_poll_callback</span> · <span id="pg-chunks' + n + '">0 chunks buffered</span></div>';
+          sockBox.appendChild(d);
+        });
+
+        function log(html) {
+          clock += 1;
+          var t = ("000" + clock).slice(-3);
+          var div = document.createElement("div");
+          div.innerHTML = '<span class="t">[' + t + "]</span> " + html;
+          logEl.appendChild(div);
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        function readyList() { return NAMES.filter(function (n) { return socks[n].inReady; }); }
+        function stranded() {
+          if (mode === "LT") return 0;
+          return NAMES.reduce(function (sum, n) {
+            var s = socks[n];
+            return sum + ((!s.inReady && !s.etArmed && s.chunks > 0) ? s.chunks : 0);
+          }, 0);
+        }
+        function renderPg() {
+          NAMES.forEach(function (n) {
+            var s = socks[n];
+            $("pg-buf" + n).innerHTML = bufHTML(Math.min(s.chunks, SEG), SEG);
+            $("pg-chunks" + n).textContent = s.chunks + (s.chunks === 1 ? " chunk" : " chunks") + " buffered";
+            $("pg-sock" + n).classList.toggle("hot", s.inReady);
+          });
+          $("pg-ready").innerHTML = chipsHTML(readyList().map(function (n) { return { text: n + " · EPOLLIN", cls: "ready" }; }), "empty");
+          $("st-callbacks").textContent = stats.callbacks;
+          $("st-waits").textContent = stats.waits;
+          $("st-events").textContent = stats.events;
+          $("st-chunks").textContent = stats.read;
+          var st = $("st-stuck");
+          st.textContent = stranded();
+          st.classList.toggle("warn", stranded() > 0);
+        }
+
+        function sendPacket(n) {
+          var s = socks[n];
+          var wasEmpty = s.chunks === 0;
+          s.chunks += CHUNKS_PER_PACKET;
+          log("⚡ packet arrives → socket <b>" + n + "</b> receive buffer +" + CHUNKS_PER_PACKET + " chunks (" + s.chunks + " total)");
+          // The socket wakes its wait queue: ep_poll_callback() runs.
+          stats.callbacks += 1;
+          if (s.inReady) {
+            log('<span class="k">ep_poll_callback(' + n + ")</span>: already on the ready list — no duplicate entry. Readiness is a state, not a count.");
+          } else if (mode === "ET" && !wasEmpty && !s.etArmed) {
+            log('<span class="k">ep_poll_callback(' + n + ')</span>: <span class="r">no edge</span> — ' + n + " was already readable and never drained. ET stays silent.");
+          } else {
+            s.inReady = true;
+            if (mode === "ET") s.etArmed = false;
+            log('<span class="k">ep_poll_callback(' + n + ")</span>: mask matches EPOLLIN → " + n + ' added to <span class="g">ready list</span>; wake_up_interruptible(epoll wq)');
+          }
+          if (readyList().length) {
+            setBadge($("pg-thread-state"), "runnable");
+            $("pg-wq").innerHTML = '<span class="empty-note">nobody waiting</span>';
+            $("pg-hint").textContent = "The kernel has work for you — run epoll_wait().";
+          }
+          renderPg();
+        }
+
+        function doWait() {
+          stats.waits += 1;
+          $("pg-line-wait").classList.add("active");
+          $("pg-line-recv").classList.remove("active");
+          var ready = readyList();
+          if (!ready.length) {
+            setBadge($("pg-thread-state"), "sleeping");
+            $("pg-wq").innerHTML = chipsHTML([{ text: "app thread", cls: "sleepchip" }], "");
+            log('<span class="g">epoll_wait()</span>: ready list empty → thread sleeps on epoll\'s wq. (In this lab it "returns" instantly so you can keep playing — a real thread would block here until a packet arrives.)');
+            $("pg-hint").textContent = "Thread is asleep. Fire a packet at any socket to wake it.";
+            renderPg();
+            return;
+          }
+          setBadge($("pg-thread-state"), "running");
+          $("pg-wq").innerHTML = '<span class="empty-note">nobody waiting</span>';
+          stats.events += ready.length;
+          log('<span class="g">epoll_wait()</span> returns <b>' + ready.length + "</b>: [" + ready.join(", ") + "] — events copied to user space");
+          ready.forEach(function (n) { socks[n].inReady = false; });
+          // App handles each event.
+          $("pg-line-wait").classList.remove("active");
+          $("pg-line-recv").classList.add("active");
+          ready.forEach(function (n) {
+            var s = socks[n];
+            if (readMode === "one") {
+              if (s.chunks > 0) {
+                s.chunks -= 1; stats.read += 1;
+                log("app: recv(" + n + ") → 1 chunk (" + s.chunks + " left in kernel buffer)");
+              }
+            } else {
+              var got = 0;
+              while (s.chunks > 0) { s.chunks -= 1; got += 1; stats.read += 1; }
+              log("app: recv(" + n + ") loop → " + got + ' chunks, then <span class="k">EAGAIN</span> — buffer fully drained');
+            }
+            if (mode === "LT" && s.chunks > 0) {
+              s.inReady = true;
+              log('<span class="k">LT re-check</span>: ' + n + " still has data → it goes straight back on the ready list. Level-triggered never lets you forget.");
+            }
+            if (mode === "ET") {
+              if (s.chunks === 0) { s.etArmed = true; log("ET: " + n + " drained dry — the next packet will be a fresh edge."); }
+              else log('<span class="r">ET trap</span>: ' + n + " still holds " + s.chunks + " chunks, but its edge was consumed. No new event will fire until new data changes its state.");
+            }
+          });
+          $("pg-hint").textContent = stranded() > 0
+            ? "⚠ " + stranded() + " chunk(s) are stranded in ET mode. Send another packet to that socket — or reset and drain properly."
+            : "Run epoll_wait() again, or send more packets.";
+          renderPg();
+        }
+
+        function reset() {
+          freshState();
+          logEl.innerHTML = "";
+          setBadge($("pg-thread-state"), "running");
+          $("pg-wq").innerHTML = '<span class="empty-note">nobody waiting</span>';
+          $("pg-line-wait").classList.remove("active");
+          $("pg-line-recv").classList.remove("active");
+          $("pg-hint").textContent = "Send a packet, then run epoll_wait().";
+          log("lab reset — sockets A, B, C registered with EPOLLIN (" + (mode === "LT" ? "level-triggered" : "edge-triggered") + ")");
+          renderPg();
+        }
+
+        document.querySelectorAll("[data-packet]").forEach(function (b) {
+          b.addEventListener("click", function () { sendPacket(b.getAttribute("data-packet")); });
+        });
+        $("pg-wait").addEventListener("click", doWait);
+        $("pg-reset").addEventListener("click", reset);
+        $("pg-mode").querySelectorAll("button").forEach(function (b) {
+          b.addEventListener("click", function () {
+            $("pg-mode").querySelectorAll("button").forEach(function (x) { x.classList.remove("on"); });
+            b.classList.add("on");
+            mode = b.getAttribute("data-mode");
+            reset();
+          });
+        });
+        $("pg-read").querySelectorAll("button").forEach(function (b) {
+          b.addEventListener("click", function () {
+            $("pg-read").querySelectorAll("button").forEach(function (x) { x.classList.remove("on"); });
+            b.classList.add("on");
+            readMode = b.getAttribute("data-read");
+            log("app read strategy → " + (readMode === "one" ? "read 1 chunk per event" : "drain until EAGAIN"));
+          });
+        });
+        freshState();
+        log("sockets A, B, C registered with epoll_ctl(ADD), events = EPOLLIN — level-triggered");
+        renderPg();
+      })();
+
+      /* ================= 4. Quiz ================= */
+      (function () {
+        var QUIZ = [
+          {
+            q: "Data lands in socket A's receive buffer while your thread sleeps in epoll_wait(). What runs first?",
+            opts: [
+              "Your thread wakes up, then checks which socket is ready",
+              "ep_poll_callback() runs in the kernel's notification path, while your thread is still asleep",
+              "The scheduler polls every registered socket in round-robin order",
+              "epoll_wait() returns 0 and your loop retries"
+            ],
+            a: 1,
+            why: "The socket wakes its wait queue, which runs the callback epoll planted there at registration time. The callback files A on the ready list and only then wakes your thread — two consecutive notifications, callback first."
+          },
+          {
+            q: "What makes epoll fundamentally cheaper than poll() at 50,000 mostly-idle connections?",
+            opts: [
+              "epoll uses multiple threads inside the kernel",
+              "epoll compresses the fd list before scanning it",
+              "The interest list lives in the kernel and readiness is pushed by callbacks, so a wait only touches fds that are actually ready",
+              "epoll checks connections in batches of 1,024"
+            ],
+            a: 2,
+            why: "poll() re-copies and re-scans the whole set on every call — O(n) in connections. epoll registers interest once (rbtree), each fd pushes its own readiness via callback, and epoll_wait() costs in proportion to events delivered, not connections held."
+          },
+          {
+            q: "Five packets arrive on the same socket before epoll_wait() runs. How many events do you get for that socket?",
+            opts: [
+              "Five — one per packet",
+              "One — the ready list holds the epitem at most once",
+              "Zero until a sixth packet arrives",
+              "It depends on the size of your events array"
+            ],
+            a: 1,
+            why: "Readiness is a state, not a count. The callback adds the epitem to rdllist only if it isn't already there. Your single event tells you 'readable' — recv() then drains however much data accumulated."
+          },
+          {
+            q: "In edge-triggered mode you read only part of a socket's data and loop back to epoll_wait(). What happens?",
+            opts: [
+              "epoll_wait() returns the socket again immediately, as in LT mode",
+              "The kernel closes the connection for protocol violation",
+              "No new event fires for the leftover data until new data changes the socket's state — it can sit stranded indefinitely",
+              "The leftover data is discarded"
+            ],
+            a: 2,
+            why: "ET reports transitions, not states. The edge was consumed by the first delivery. This is why EPOLLET demands non-blocking fds and a recv loop that runs until EAGAIN — exactly the trap the lab above lets you spring."
+          },
+          {
+            q: "ep_poll_callback() calls wake_up on epoll's wait queue. What is true of your thread immediately after?",
+            opts: [
+              "It is running on a CPU, executing your code",
+              "It is runnable — eligible for the CPU, but the scheduler decides when it actually runs",
+              "It has already returned from epoll_wait()",
+              "It stays asleep until the next packet"
+            ],
+            a: 1,
+            why: "wake_up changes the thread's state to runnable and puts it on a run queue. Runnable ≠ running: on a loaded machine the scheduler may run other threads first, and that gap is part of your wake-up latency."
+          },
+          {
+            q: "You're writing a level-triggered loop and, for a ready socket, you can only read half its data before your time slice ends. Consequence?",
+            opts: [
+              "Data loss — the other half is dropped",
+              "None that matters: the next epoll_wait() reports the socket again because data remains",
+              "You must call epoll_ctl(MOD) to re-register the socket",
+              "The socket is removed from the interest list"
+            ],
+            a: 1,
+            why: "LT reports current state on every wait: while data remains unread, the fd is ready, so epoll_wait() returns it again immediately. That's the forgiveness that makes LT the safe default — and the reason a buggy LT loop spins instead of hanging."
+          },
+          {
+            q: "A multi-threaded server must guarantee only one worker handles a connection at a time, even across event deliveries. Which flag, and what's the catch?",
+            opts: [
+              "EPOLLET — the catch is it only works on pipes",
+              "EPOLLONESHOT — after each delivery the registration is disabled until re-armed with epoll_ctl(MOD)",
+              "EPOLLEXCLUSIVE — the catch is it requires root",
+              "EPOLLRDHUP — the catch is the fd must be re-created"
+            ],
+            a: 1,
+            why: "EPOLLONESHOT delivers one event, then disables the fd's registration. The handling thread re-arms it with EPOLL_CTL_MOD when finished, guaranteeing no second thread is handed the same connection concurrently."
+          }
+        ];
+        var box = $("quiz-box"), answered = 0, correct = 0;
+        QUIZ.forEach(function (item, qi) {
+          var card = document.createElement("div");
+          card.className = "quiz-q";
+          var q = document.createElement("div");
+          q.className = "qtext";
+          q.innerHTML = '<span class="qn">Q' + (qi + 1) + "</span>" + item.q;
+          card.appendChild(q);
+          var opts = document.createElement("div");
+          opts.className = "opts";
+          var explain = document.createElement("div");
+          explain.className = "explain";
+          explain.textContent = item.why;
+          item.opts.forEach(function (text, oi) {
+            var b = document.createElement("button");
+            b.className = "opt"; b.type = "button"; b.textContent = text;
+            b.addEventListener("click", function () {
+              opts.querySelectorAll(".opt").forEach(function (x) { x.disabled = true; });
+              answered += 1;
+              if (oi === item.a) { b.classList.add("correct"); correct += 1; }
+              else {
+                b.classList.add("wrong");
+                opts.querySelectorAll(".opt")[item.a].classList.add("correct");
+              }
+              explain.classList.add("show");
+              var sc = $("quiz-score");
+              if (answered === QUIZ.length) {
+                sc.textContent = "Score: " + correct + " / " + QUIZ.length +
+                  (correct === QUIZ.length ? " — flawless. You could review fs/eventpoll.c for fun now." :
+                   correct >= 5 ? " — strong. Re-run the lab's ET experiment for the ones that got away." :
+                   " — good start. Replay the walkthrough in section 04, then try again by reloading.");
+              } else {
+                sc.textContent = "Answered " + answered + " of " + QUIZ.length + " · " + correct + " correct so far";
+              }
+            });
+            opts.appendChild(b);
+          });
+          card.appendChild(opts);
+          card.appendChild(explain);
+          box.appendChild(card);
+        });
+      })();
+    </script>
+  </body>
+</html>

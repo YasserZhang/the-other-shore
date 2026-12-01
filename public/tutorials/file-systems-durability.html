@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="color-scheme" content="light dark"/>
+<link rel="icon" href="data:,"/>
+<title>File Systems &amp; Durability — Linux for Distributed Systems</title>
+<style>
+:root{
+  --bg:#f4f3ef; --surface:#ffffff; --surface2:#eceae3; --ink:#1a1d21; --muted:#5b6068; --line:#d8d5cc;
+  --accent:#b45309; --accent-ink:#92400e; --accent-bg:#fef3c7;
+  --teal:#0f766e; --teal-bg:#ccfbf1; --red:#b91c1c; --red-bg:#fee2e2; --green:#15803d; --green-bg:#dcfce7;
+  --code-bg:#1e2228; --code-ink:#e8e6df; --radius:14px;
+  --serif: Georgia,"Iowan Old Style","Times New Roman",serif;
+  --sans: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#121417; --surface:#1b1e23; --surface2:#24272e; --ink:#ece9e2; --muted:#a3a8b0; --line:#33373f;
+  --accent:#f59e0b; --accent-ink:#fbbf24; --accent-bg:#3a2e12; --teal:#2dd4bf; --teal-bg:#123c38;
+  --red:#f87171; --red-bg:#3d1a1a; --green:#4ade80; --green-bg:#16301f; --code-bg:#0d0f12; --code-ink:#e8e6df; }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;font-size:16px}
+button,[role="button"],select,summary,input:not([type=checkbox]){min-height:2.25rem}
+a{color:var(--teal)}
+.wrap{max-width:880px;margin:0 auto;padding:0 20px 64px}
+.hero{padding:36px 0 8px}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink);font-weight:700}
+h1{font-family:var(--serif);font-size:clamp(32px,6vw,52px);line-height:1.05;margin:10px 0 12px;font-weight:700;letter-spacing:-.01em}
+.lede{font-size:18px;color:var(--muted);max-width:640px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.pill{font-size:13px;font-weight:600;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.pill b{color:var(--accent-ink)}
+nav.toc{display:flex;gap:8px;overflow-x:auto;padding:18px 0 4px;scrollbar-width:none}
+nav.toc::-webkit-scrollbar{display:none}
+nav.toc a{flex:0 0 auto;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:9px 14px;border-radius:999px;font-size:14px;font-weight:600;min-height:40px;display:flex;align-items:center}
+section{margin-top:44px}
+h2{font-family:var(--serif);font-size:28px;line-height:1.15;margin:0 0 8px}
+h2 .num{font-family:var(--mono);font-size:14px;color:var(--accent);display:block;letter-spacing:.1em;margin-bottom:6px}
+h3{font-size:18px;margin:22px 0 8px}
+p{margin:10px 0}
+.sub{color:var(--muted);margin-top:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin:16px 0}
+.callout{border-radius:var(--radius);padding:16px 18px;margin:16px 0;font-size:15px}
+.callout.warn{background:var(--red-bg);border:1px solid var(--red)}
+.callout.key{background:var(--accent-bg);border:1px solid var(--accent)}
+.callout.good{background:var(--green-bg);border:1px solid var(--green)}
+.callout strong{display:block;margin-bottom:4px}
+code{font-family:var(--mono);font-size:.88em;background:var(--surface2);padding:1px 6px;border-radius:6px}
+pre{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:16px;overflow-x:auto;font-size:13.5px;line-height:1.55}
+pre code{background:none;padding:0;color:inherit}
+.kw{color:#fbbf24}.fn{color:#7dd3fc}.cm{color:#9ca3af;font-style:italic}.st{color:#86efac}
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 14px var(--sans);padding:10px 16px;border-radius:10px;cursor:pointer;min-height:44px}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.amber{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff}
+.btn.teal{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+/* layer stack */
+.layers{display:grid;gap:8px;margin:16px 0}
+.layer{display:flex;gap:14px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-align:left;width:100%;cursor:pointer;font:inherit;color:inherit}
+.layer .tag{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.08em;padding:4px 8px;border-radius:6px;flex:0 0 auto;margin-top:2px}
+.tag.volatile{background:var(--red-bg);color:var(--red);border:1px solid var(--red)}
+.tag.durable{background:var(--green-bg);color:var(--green);border:1px solid var(--green)}
+.tag.mixed{background:var(--accent-bg);color:var(--accent-ink);border:1px solid var(--accent)}
+.layer b{display:block}
+.layer span.d{color:var(--muted);font-size:14px;display:block}
+.layer.active{outline:2px solid var(--accent);outline-offset:1px}
+.detail{background:var(--surface2);border-radius:12px;padding:16px;font-size:15px;min-height:76px}
+/* VFS diagram */
+.vfs{display:grid;gap:10px}
+.vfs-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;cursor:pointer;min-height:44px;font-family:var(--sans);color:var(--ink)}
+.chip.sel{border-color:var(--teal);background:var(--teal-bg)}
+.vfs-core{text-align:center;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px;font-weight:700}
+.vfs-core small{display:block;font-weight:400;opacity:.75;font-size:13px}
+.arrow{text-align:center;color:var(--muted);font-size:18px;line-height:1}
+/* crash lab */
+.lab-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.lab-grid{grid-template-columns:1fr}}
+.zone{border:1.5px dashed var(--line);border-radius:12px;padding:14px;min-height:118px;background:var(--surface)}
+.zone h4{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.zone.solid{border-style:solid}
+.blk{display:inline-block;font-family:var(--mono);font-size:13px;font-weight:700;padding:7px 10px;border-radius:8px;margin:0 6px 6px 0;background:var(--accent-bg);border:1px solid var(--accent);transition:all .3s}
+.blk.on-disk{background:var(--green-bg);border-color:var(--green)}
+.blk.lost{background:var(--red-bg);border-color:var(--red);text-decoration:line-through;opacity:.6}
+.blk.journal{background:var(--teal-bg);border-color:var(--teal)}
+.empty{color:var(--muted);font-size:14px;font-style:italic}
+.log{font-family:var(--mono);font-size:13px;background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:14px 16px;min-height:110px;white-space:pre-wrap}
+.log .ok{color:#4ade80}.log .bad{color:#f87171}.log .dim{color:#9ca3af}
+.verdict{font-weight:700;font-size:17px;padding:14px 16px;border-radius:12px;margin-top:12px;display:none}
+.verdict.show{display:block}
+.verdict.win{background:var(--green-bg);border:1px solid var(--green)}
+.verdict.lose{background:var(--red-bg);border:1px solid var(--red)}
+/* mode compare */
+.modegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:640px){.modegrid{grid-template-columns:1fr}}
+.mode{border:1.5px solid var(--line);border-radius:12px;padding:16px;background:var(--surface);cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}
+.mode.sel{border-color:var(--accent);background:var(--accent-bg)}
+.mode b{font-family:var(--mono);font-size:15px}
+.mode p{font-size:14px;color:var(--muted);margin:6px 0 0}
+.meter{height:10px;border-radius:99px;background:var(--surface2);overflow:hidden;margin:6px 0 12px}
+.meter i{display:block;height:100%;background:var(--teal);border-radius:99px;transition:width .5s}
+.meter.risk i{background:var(--red)}
+label.ml{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+/* table-ish */
+.frow{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.frow:last-child{border-bottom:none}
+.frow .fname{font-family:var(--mono);font-weight:700;flex:0 0 118px;font-size:14px;padding-top:1px}
+@media(max-width:560px){.frow{flex-direction:column;gap:2px}.frow .fname{flex:none}}
+.frow p{margin:0;font-size:15px}
+.frow p small{color:var(--muted);display:block}
+/* stepper */
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.stepdot{flex:1;min-width:56px;text-align:center;font-size:12px;font-weight:700;padding:9px 4px;border-radius:9px;background:var(--surface2);color:var(--muted);border:1px solid var(--line)}
+.stepdot.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stepdot.done{background:var(--teal-bg);color:var(--teal);border-color:var(--teal)}
+.stepbody{background:var(--surface2);border-radius:12px;padding:18px;min-height:150px}
+.stepbody h3{margin-top:0}
+/* quiz + practice */
+.q{border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;background:var(--surface)}
+.q p{margin:0 0 10px;font-weight:600}
+.ans{display:none;margin-top:10px;padding:12px 14px;background:var(--surface2);border-radius:10px;font-size:15px}
+.ans.open{display:block}
+textarea.code{width:100%;min-height:190px;font-family:var(--mono);font-size:13.5px;line-height:1.55;background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:12px;padding:14px;resize:vertical}
+.testres{font-family:var(--mono);font-size:13px;margin-top:10px;display:none}
+.testres.show{display:block}
+.testres div{padding:7px 10px;border-radius:8px;margin:5px 0}
+.testres .pass{background:var(--green-bg)}
+.testres .fail{background:var(--red-bg)}
+.sol{display:none}.sol.open{display:block}
+details{border:1px solid var(--line);border-radius:12px;padding:6px 16px;margin:12px 0;background:var(--surface)}
+summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px;display:flex;align-items:center}
+footer{margin-top:52px;border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:14px}
+.checklist{list-style:none;padding:0;margin:12px 0}
+.checklist li{padding:10px 0 10px 34px;position:relative;border-bottom:1px solid var(--line)}
+.checklist li:last-child{border-bottom:none}
+.checklist li::before{content:"✓";position:absolute;left:4px;top:9px;width:22px;height:22px;border-radius:50%;background:var(--teal-bg);color:var(--teal);font-weight:800;text-align:center;line-height:22px;font-size:13px}
+.flash{animation:flash .5s}
+@keyframes flash{0%{transform:scale(1)}30%{transform:scale(1.04)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="kicker">Linux for Distributed Systems · Tutorial 3 of 8</div>
+  <h1>File Systems &amp; Durability</h1>
+  <p class="lede">Your database said the write succeeded. Then the machine lost power. What actually survived — and why? This tutorial follows a single byte from <code>write()</code> to the platter, through VFS, the page cache, and ext4's journal.</p>
+  <div class="meta">
+    <span class="pill">⏱ <b>~35 min</b></span>
+    <span class="pill">Level: <b>Intermediate</b></span>
+    <span class="pill">Hands-on: <b>Crash Lab + 2 coding questions</b></span>
+  </div>
+  <nav class="toc" aria-label="Sections">
+    <a href="#lie">1 · The write() lie</a><a href="#vfs">2 · VFS</a><a href="#lab">3 · Crash Lab</a>
+    <a href="#journal">4 · Journaling</a><a href="#fsync">5 · The fsync family</a><a href="#rename">6 · Atomic rename</a>
+    <a href="#practice">7 · Practice</a><a href="#check">8 · Self-check</a>
+  </nav>
+</header>
+
+<section id="lie">
+  <h2><span class="num">SECTION 01</span>The lie of <code>write()</code></h2>
+  <p class="sub">When <code>write()</code> returns, your data has reached exactly one place: RAM. Everything after that is a promise, not a fact.</p>
+  <p>A write travels down a stack of caches, and almost every layer can lose it. Tap each layer to see what it does, how long data can sit there, and what flushes it.</p>
+  <div class="layers" id="layers"></div>
+  <div class="detail" id="layerDetail" role="status"></div>
+  <div class="callout warn"><strong>⚠ The core fact of this whole tutorial</strong>
+  <code>write()</code> returning success means “the kernel copied your bytes into the page cache.” It says <em>nothing</em> about the disk. If power dies in the next ~30 seconds, that data can simply vanish — and your application was already told it succeeded. Durability is something you must explicitly ask for. That request is <code>fsync()</code>.</div>
+  <h3>Why so many caches?</h3>
+  <p>Because disks are slow and bursty. RAM absorbs writes at gigabytes per second; an SSD commits at a fraction of that, and spinning rust is worse. The page cache also merges repeated writes to the same block — write the same page 1,000 times and only the final version ever hits the disk. Great for throughput. Terrible if you assumed each write was permanent.</p>
+  <p>For a distributed systems developer this matters twice: once inside every storage engine you run (WALs, LSM trees, Raft logs all live or die by this), and once when you reason about replication — a replica that acknowledged a write it only held in RAM is a replica that can lose an “acknowledged” entry.</p>
+</section>
+
+<section id="vfs">
+  <h2><span class="num">SECTION 02</span>VFS — one interface, many file systems</h2>
+  <p class="sub">Your code never talks to ext4 directly. It talks to the Virtual File System, and VFS routes the call.</p>
+  <p>Applications use one set of syscalls — <code>open</code>, <code>read</code>, <code>write</code>, <code>fsync</code> — no matter what's underneath. VFS keeps the common objects (<strong>inodes</strong> for file metadata, <strong>dentries</strong> for the name→inode directory cache, <strong>file objects</strong> for open handles) and dispatches to the concrete file system registered for that mount. Pick a file system to see its durability personality:</p>
+  <div class="vfs">
+    <div class="vfs-row"><span class="chip" style="cursor:default">Your process · write() / fsync()</span></div>
+    <div class="arrow">↓ syscall</div>
+    <div class="vfs-core">VFS<small>inode · dentry cache · page cache · dispatches per-mount</small></div>
+    <div class="arrow">↓</div>
+    <div class="vfs-row" id="fsRow">
+      <button class="chip sel" data-fs="ext4">ext4</button>
+      <button class="chip" data-fs="xfs">XFS</button>
+      <button class="chip" data-fs="btrfs">Btrfs</button>
+      <button class="chip" data-fs="tmpfs">tmpfs</button>
+      <button class="chip" data-fs="nfs">NFS</button>
+    </div>
+  </div>
+  <div class="detail" id="fsDetail" style="margin-top:12px" role="status"></div>
+  <div class="callout key"><strong>The interview line</strong>
+  “Same syscall, different guarantees.” <code>fsync()</code> on ext4, on tmpfs, and over NFS mean three different things. Always ask <em>which</em> file system — and which mount options — a durability claim is made on.</div>
+</section>
+
+<section id="lab">
+  <h2><span class="num">SECTION 03</span>The Crash Lab 🔬</h2>
+  <p class="sub">Don't take it on faith — crash a machine yourself. Build a scenario, pull the plug, and see what recovery finds.</p>
+  <div class="card">
+    <div class="btnrow">
+      <button class="btn primary" id="bWrite">1 · write("PAYMENT $500")</button>
+      <button class="btn teal" id="bFsync" disabled>2 · fsync(file)</button>
+      <button class="btn" id="bWrite2" disabled>3 · write("REFUND $500") — no fsync</button>
+      <button class="btn danger" id="bCrash" disabled>⚡ CRASH — pull the plug</button>
+      <button class="btn" id="bReset">Reset</button>
+    </div>
+    <div class="lab-grid">
+      <div class="zone"><h4>💾 Page cache — RAM (volatile)</h4><div id="zCache"><span class="empty">empty</span></div></div>
+      <div class="zone"><h4>📓 ext4 journal — on disk</h4><div id="zJournal"><span class="empty">empty</span></div></div>
+      <div class="zone solid"><h4>🗄 Data blocks — on disk (durable)</h4><div id="zDisk"><span class="empty">empty</span></div></div>
+      <div class="zone solid"><h4>✅ After recovery — what the app reads</h4><div id="zAfter"><span class="empty">machine is running…</span></div></div>
+    </div>
+    <div class="log" id="labLog" style="margin-top:12px"></div>
+    <div class="verdict" id="labVerdict"></div>
+    <p style="font-size:14px;color:var(--muted)">Try both endings: <b>(a)</b> write → fsync → crash, and <b>(b)</b> write → fsync → write again → crash. The second write is the one that teaches the lesson.</p>
+  </div>
+  <h3>What just happened?</h3>
+  <p><code>fsync(file)</code> does three things: it writes the file's dirty pages out of the page cache, it commits the needed metadata through the journal, and — critically — it issues a <strong>cache flush / FUA</strong> to the device so the drive's own volatile write cache is emptied too. Only when the device confirms is the data durable. The write after the fsync went back to sitting in RAM, which is why the crash took it.</p>
+  <div class="callout warn"><strong>The lying-disk problem</strong>
+  Some cheap drives and virtualised disks acknowledge flushes they haven't honoured. No software can survive hardware that lies about persistence — which is why production systems care about drive firmware, PLP (power-loss protection) capacitors on enterprise SSDs, and why cloud “durable” volumes cost more.</div>
+</section>
+
+<section id="journal">
+  <h2><span class="num">SECTION 04</span>ext4 journaling — the modes</h2>
+  <p class="sub">ext4 keeps a journal: a write-ahead log for its own metadata. A transaction is written to the journal first, then checkpointed to its final location. After a crash, recovery replays committed journal transactions instead of scanning the whole disk (the old fsck).</p>
+  <p>Select a mode to compare what gets journaled, how fast it is, and what a crash can do:</p>
+  <div class="modegrid" id="modeGrid"></div>
+  <div class="detail" id="modeDetail" style="margin-top:12px" role="status"></div>
+  <h3>The 5-second rule you'll actually meet</h3>
+  <p>By default (<code>commit=5</code>), ext4 commits its journal every 5 seconds, and the kernel's writeback (<code>dirty_expire_centisecs</code>, default 30 s) flushes dirty pages on its own schedule. Neither is a durability promise to <em>your</em> application — they're housekeeping. An app that never calls fsync can lose up to ~30 seconds of writes on power loss, even though every single <code>write()</code> “succeeded.” Databases fsync their WAL per commit (or per group commit) precisely because they can't accept that window.</p>
+  <div class="callout key"><strong>Notice the pattern</strong>
+  A journal <em>is</em> a write-ahead log. ext4 journals metadata so the file system stays consistent; your database journals user data so the database stays consistent. Same idea, two layers — and both pay an fsync to make it real.</div>
+</section>
+
+<section id="fsync">
+  <h2><span class="num">SECTION 05</span>The fsync family — pick the right one</h2>
+  <p class="sub">Not all syncs are equal. Using a heavier one than you need is a classic production slowdown; using a lighter one is a classic data-loss bug.</p>
+  <div class="card" style="padding-top:6px;padding-bottom:6px">
+    <div class="frow"><span class="fname">write()</span><p>Copies data to the page cache. Returns immediately.<small>Durable? No. Survives app crash: yes. Survives OS crash / power loss: no.</small></p></div>
+    <div class="frow"><span class="fname">fsync(fd)</span><p>Flushes the file's data <em>and</em> all metadata (size, timestamps, allocation) to the device, and flushes the device cache.<small>The full guarantee for one file. The one to reach for by default.</small></p></div>
+    <div class="frow"><span class="fname">fdatasync(fd)</span><p>Like fsync, but skips metadata that doesn't affect reading the data back (e.g. mtime). Size changes still flush.<small>Faster on some workloads — the database favourite for WAL appends where size is tracked anyway.</small></p></div>
+    <div class="frow"><span class="fname">syncfs(fd) / sync()</span><p>Flushes <em>everything</em> on the file system (or the whole machine).<small>Sledgehammer. Almost never what app code wants; one slow tenant flushes everyone's data.</small></p></div>
+    <div class="frow"><span class="fname">O_SYNC</span><p>Every <code>write()</code> behaves as if followed by fsync. Set at <code>open()</code>.<small>Simple and safe; you pay the flush cost per write, with no batching. O_DSYNC is the fdatasync equivalent.</small></p></div>
+    <div class="frow"><span class="fname">O_DIRECT</span><p>Bypasses the page cache entirely; DMA goes straight between your (aligned) buffer and the device.<small>Not a durability shortcut by itself — device caches still exist. Databases use it to manage their own cache, and still fsync.</small></p></div>
+    <div class="frow"><span class="fname">fsync(dir_fd)</span><p>Flushes a <em>directory</em> — making a create / rename / unlink inside it durable.<small>The most-forgotten call in all of systems programming. Next section is devoted to it.</small></p></div>
+  </div>
+  <h3>What fsync costs</h3>
+  <p>An fsync is a round trip to persistent media: roughly tens of microseconds on a good NVMe SSD, milliseconds on SATA, worse on spinning disk or a busy cloud volume. That's why real systems <strong>batch</strong>: group commit in databases, Raft leaders fsyncing many client entries in one flush, Kafka trading durability for replication instead. The design question is never “fsync or not?” — it's “how much work can I amortise per fsync, and what's my loss window if I don't?”</p>
+<pre><code><span class="cm">// The shape of every durable write in C</span>
+<span class="kw">int</span> fd = <span class="fn">open</span>(<span class="st">"log.txt"</span>, O_WRONLY|O_CREAT|O_APPEND, 0644);
+<span class="fn">write</span>(fd, record, len);      <span class="cm">// → page cache only</span>
+<span class="fn">fdatasync</span>(fd);             <span class="cm">// → now it's durable</span>
+<span class="cm">// only NOW may you ack the client / reply success</span></code></pre>
+</section>
+
+<section id="rename">
+  <h2><span class="num">SECTION 06</span>The atomic rename — and the directory fsync</h2>
+  <p class="sub">How do you replace a config file, a checkpoint, or a snapshot so a crash leaves either the whole old version or the whole new one — never a torn half-file? Step through the only correct recipe:</p>
+  <div class="steps" id="renameDots"></div>
+  <div class="stepbody" id="renameBody"></div>
+  <div class="btnrow">
+    <button class="btn" id="rPrev">← Back</button>
+    <button class="btn primary" id="rNext">Next step →</button>
+    <button class="btn danger" id="rCrash">⚡ What if it crashes here?</button>
+  </div>
+  <div class="verdict" id="renameVerdict"></div>
+  <div class="callout warn"><strong>The bug everyone ships once</strong>
+  Skipping step 4 (fsync the directory) is the classic mistake — made historically by real databases and package managers. The file's <em>contents</em> are durable, but the <em>name</em> pointing to them lives in the directory, which is just another file whose change sits in the page cache. Crash, and you can reboot to find the old filename — or no file at all. <b>Rule: after create / rename / unlink, fsync the directory.</b></div>
+</section>
+
+<section id="practice">
+  <h2><span class="num">SECTION 07</span>Coding practice</h2>
+  <p class="sub">Two Python questions in the style of systems interviews. Write your answer, run the in-page checks, then compare with the worked solution. <em>Note: the in-page checker inspects the structure of your code (the calls and their order) rather than executing it — run the solution locally for a full execution check.</em></p>
+
+  <div class="card">
+    <h3 style="margin-top:0">Question 1 — Durable append</h3>
+    <p>Implement <code>durable_append(path, record: bytes) -&gt; None</code> in Python: append <code>record</code> to the file at <code>path</code> (creating it if needed) such that <strong>when the function returns, the record survives a power loss</strong>. If the file had to be created, the creation itself must also survive.</p>
+    <p style="color:var(--muted);font-size:14px">Hints: <code>os.open</code> with <code>O_APPEND|O_CREAT|O_WRONLY</code> · loop on <code>os.write</code> (it may write fewer bytes than asked) · <code>os.fsync</code> before returning · if you created the file, also fsync the parent directory.</p>
+    <textarea class="code" id="code1" spellcheck="false">import os
+
+def durable_append(path, record: bytes) -> None:
+    # your code here
+    pass
+</textarea>
+    <div class="btnrow">
+      <button class="btn primary" data-run="1">▶ Run tests</button>
+      <button class="btn" data-sol="1">Show / hide solution</button>
+    </div>
+    <div class="testres" id="res1"></div>
+    <div class="sol" id="sol1">
+<pre><code><span class="kw">import</span> os
+
+<span class="kw">def</span> <span class="fn">durable_append</span>(path, record: bytes) -> <span class="kw">None</span>:
+    existed = os.path.exists(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    <span class="kw">try</span>:
+        view = memoryview(record)
+        <span class="kw">while</span> view:                      <span class="cm"># os.write may be partial</span>
+            n = os.write(fd, view)
+            view = view[n:]
+        os.fsync(fd)                     <span class="cm"># data + metadata → device</span>
+    <span class="kw">finally</span>:
+        os.close(fd)
+    <span class="kw">if not</span> existed:                     <span class="cm"># make the creation durable too</span>
+        dfd = os.open(os.path.dirname(path) <span class="kw">or</span> <span class="st">"."</span>, os.O_DIRECTORY)
+        <span class="kw">try</span>:
+            os.fsync(dfd)
+        <span class="kw">finally</span>:
+            os.close(dfd)</code></pre>
+      <p style="font-size:14px"><b>Tests it must pass:</b> (1) record is in the file after return · (2) fsync is called on the file descriptor before return · (3) a partial-write loop exists · (4) creating a new file also fsyncs the parent directory. The classic wrong answers: returning after <code>write()</code> alone, or using buffered <code>open().write()</code> without flush + fsync.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Question 2 — Atomic durable replace</h3>
+    <p>Implement <code>atomic_replace(path, data: bytes) -&gt; None</code>: replace the contents of <code>path</code> with <code>data</code> so that after <em>any</em> crash, readers see either the complete old contents or the complete new contents — never a partial file — and a completed replace survives power loss.</p>
+    <p style="color:var(--muted);font-size:14px">Hints: write to a temp file <em>in the same directory</em> (rename is only atomic within one file system) · fsync the temp file · <code>os.replace</code> · fsync the directory.</p>
+    <textarea class="code" id="code2" spellcheck="false">import os
+
+def atomic_replace(path, data: bytes) -> None:
+    # your code here
+    pass
+</textarea>
+    <div class="btnrow">
+      <button class="btn primary" data-run="2">▶ Run tests</button>
+      <button class="btn" data-sol="2">Show / hide solution</button>
+    </div>
+    <div class="testres" id="res2"></div>
+    <div class="sol" id="sol2">
+<pre><code><span class="kw">import</span> os, tempfile
+
+<span class="kw">def</span> <span class="fn">atomic_replace</span>(path, data: bytes) -> <span class="kw">None</span>:
+    d = os.path.dirname(path) <span class="kw">or</span> <span class="st">"."</span>
+    fd, tmp = tempfile.mkstemp(dir=d)    <span class="cm"># same dir ⇒ same fs ⇒ atomic rename</span>
+    <span class="kw">try</span>:
+        view = memoryview(data)
+        <span class="kw">while</span> view:
+            view = view[os.write(fd, view):]
+        os.fsync(fd)                     <span class="cm"># 1. contents durable BEFORE rename</span>
+    <span class="kw">finally</span>:
+        os.close(fd)
+    os.replace(tmp, path)                <span class="cm"># 2. atomic swap of the name</span>
+    dfd = os.open(d, os.O_DIRECTORY)
+    <span class="kw">try</span>:
+        os.fsync(dfd)                    <span class="cm"># 3. the rename itself durable</span>
+    <span class="kw">finally</span>:
+        os.close(dfd)</code></pre>
+      <p style="font-size:14px"><b>Tests it must pass:</b> (1) data goes to a temp file, not directly to <code>path</code> · (2) the temp file is fsynced <em>before</em> the rename · (3) the rename uses <code>os.replace</code>/<code>os.rename</code> · (4) the directory is fsynced <em>after</em> the rename. Order is the whole question: fsync-after-rename leaves a window where the name points at non-durable data.</p>
+    </div>
+  </div>
+</section>
+
+<section id="check">
+  <h2><span class="num">SECTION 08</span>Interview self-check</h2>
+  <p class="sub">Say your answer out loud first — then tap to check. These are the exact shapes durability questions take in distributed-systems interviews (Datadog's storage and ingestion teams included).</p>
+  <div id="quiz"></div>
+
+  <h3 style="margin-top:28px">The durability checklist — pin this above your desk</h3>
+  <ul class="checklist">
+    <li><b>write() ≠ durable.</b> It means “in the page cache.” Nothing more.</li>
+    <li><b>fsync the file</b> before you ack, commit, or reply success.</li>
+    <li><b>fsync the directory</b> after any create, rename, or unlink you depend on.</li>
+    <li><b>Order matters:</b> fsync data <em>before</em> the rename/journal commit that points to it.</li>
+    <li><b>Know your file system and mount options</b> — journal mode, barriers, and the device's flush behaviour are part of your guarantee.</li>
+    <li><b>Batch to survive the cost:</b> group commit and replication exist because one fsync per operation rarely scales.</li>
+    <li><b>Replication is not a substitute for fsync</b> — a fleet-wide power event or a correlated crash can take every in-RAM copy at once.</li>
+  </ul>
+  <div class="callout good"><strong>Where this goes next</strong>
+  Everything here is the single-node foundation. Distributed durability — quorum writes, Raft log fsync-before-vote, Kafka's <code>acks=all</code> vs page-cache reliance — is these same questions asked across machines. Tutorial 4 picks up the networking stack those replicas talk over.</div>
+</section>
+
+<footer>
+  Linux for Distributed Systems · Tutorial 3 of 8 — File Systems &amp; Durability. Previous: Virtual Memory &amp; Paging · Next: The Linux Networking Stack.
+</footer>
+</div>
+
+<script>
+/* ---------- Section 1: layers ---------- */
+var LAYERS=[
+ {t:"Application buffer",tag:"volatile",cls:"volatile",d:"Your process's own memory — a stdio buffer, a Python bytes object.",x:"Data here hasn't even reached the kernel. Buffered I/O libraries (stdio, Python's open()) can hold kilobytes before issuing a write() at all. An app crash loses it. Flush your library first, then worry about the kernel."},
+ {t:"Page cache (kernel RAM)",tag:"volatile",cls:"volatile",d:"Where write() actually delivers your bytes.",x:"Dirty pages sit here until writeback flushes them (~30s by default), memory pressure forces them out, or you call fsync. Survives your app crashing; does NOT survive an OS crash or power loss. This is where most 'lost' writes were last seen."},
+ {t:"File system journal (ext4)",tag:"mixed",cls:"mixed",d:"Metadata transactions, written to disk before the real locations are touched.",x:"The journal lives on disk, so a committed journal transaction survives a crash and gets replayed on mount. But a transaction only reaches the journal on commit — every 5s by default, or immediately when fsync forces it. In ordered mode (default) your file data is NOT in the journal; only metadata is."},
+ {t:"Device write cache (SSD / HDD)",tag:"volatile",cls:"volatile",d:"Volatile DRAM cache inside the drive itself.",x:"The drive can report 'written' while data sits in its own RAM. fsync issues a FLUSH / FUA command to drain it — that's the step that makes fsync slow and real. Enterprise SSDs add power-loss-protection capacitors; cheap drives may ignore flushes entirely."},
+ {t:"Persistent media (NAND / platter)",tag:"durable",cls:"durable",d:"The only layer that survives power loss.",x:"Once the flush completes and data is on NAND or the platter, it's durable — modulo media failure itself. Everything in this tutorial is about reliably getting bytes to this layer, in the right order, before claiming success."}
+];
+var layersEl=document.getElementById('layers'), ld=document.getElementById('layerDetail');
+LAYERS.forEach(function(L,i){
+  var b=document.createElement('button'); b.className='layer'+(i===1?' active':'');
+  b.innerHTML='<span class="tag '+L.cls+'">'+L.tag.toUpperCase()+'</span><span><b>'+L.t+'</b><span class="d">'+L.d+'</span></span>';
+  b.onclick=function(){ document.querySelectorAll('.layer').forEach(function(e){e.classList.remove('active')}); b.classList.add('active'); ld.textContent=L.x; };
+  layersEl.appendChild(b);
+});
+ld.textContent=LAYERS[1].x;
+
+/* ---------- Section 2: VFS file systems ---------- */
+var FS={
+ ext4:"ext4 — the default on most Linux servers. Journaled metadata, ordered mode by default, delayed allocation (data may not even be assigned blocks until flush — one reason a crash can leave a renamed file zero-length if you skipped the fsyncs). Predictable, well-understood fsync semantics: the safe default for databases.",
+ xfs:"XFS — high-throughput, allocation-group parallel file system, common on RHEL and large data volumes. Also journaled (metadata), also honours fsync properly. Favoured for very large files and heavy parallel I/O; delayed allocation applies here too.",
+ btrfs:"Btrfs — copy-on-write: it never overwrites in place, so 'atomic replace' is built into its design, plus checksums and snapshots. The trade-offs: fsync historically had pathological slow cases (much improved), and CoW fragments under random-write database workloads unless NOCOW is set.",
+ tmpfs:"tmpfs — a file system that lives entirely in RAM (the page cache IS the storage). fsync on tmpfs is essentially a no-op: there is no disk to flush to. Perfect for scratch space; catastrophic if your 'durable' log lands on a tmpfs mount by accident. Always check with df / mount.",
+ nfs:"NFS — the file system is on another machine. fsync becomes a COMMIT RPC to the server, and your durability now depends on the server's disks and its export options (sync vs async — async exports can lose acknowledged writes server-side). Distributed durability, with distributed failure modes."
+};
+var fsD=document.getElementById('fsDetail'); fsD.textContent=FS.ext4;
+document.getElementById('fsRow').addEventListener('click',function(e){
+  var b=e.target.closest('[data-fs]'); if(!b) return;
+  document.querySelectorAll('#fsRow .chip').forEach(function(c){c.classList.remove('sel')});
+  b.classList.add('sel'); fsD.textContent=FS[b.getAttribute('data-fs')];
+});
+
+/* ---------- Section 3: Crash Lab ---------- */
+var lab={w1:false,fs:false,w2:false,crashed:false};
+var zC=document.getElementById('zCache'),zJ=document.getElementById('zJournal'),zD=document.getElementById('zDisk'),zA=document.getElementById('zAfter'),
+    lg=document.getElementById('labLog'), vd=document.getElementById('labVerdict');
+var bW=document.getElementById('bWrite'),bF=document.getElementById('bFsync'),bW2=document.getElementById('bWrite2'),bC=document.getElementById('bCrash');
+function blk(txt,cls){return '<span class="blk '+(cls||'')+'">'+txt+'</span>'}
+function logLine(t,cls){ lg.innerHTML+= '<span class="'+(cls||'')+'">'+t+'</span>\n'; }
+function renderLab(){
+  var c='',j='',d='';
+  if(lab.w1 && !lab.crashed) c+=blk('PAYMENT $500');
+  if(lab.w2 && !lab.crashed) c+=blk('REFUND $500');
+  if(lab.fs){ j+=blk('txn: PAYMENT metadata','journal'); d+=blk('PAYMENT $500','on-disk'); }
+  zC.innerHTML=c||'<span class="empty">empty</span>';
+  zJ.innerHTML=j||'<span class="empty">empty</span>';
+  zD.innerHTML=d||'<span class="empty">empty</span>';
+  bW.disabled=lab.w1||lab.crashed; bF.disabled=!lab.w1||lab.fs||lab.crashed;
+  bW2.disabled=!lab.fs||lab.w2||lab.crashed; bC.disabled=!lab.w1||lab.crashed;
+}
+function resetLab(){
+  lab={w1:false,fs:false,w2:false,crashed:false};
+  zA.innerHTML='<span class="empty">machine is running…</span>';
+  lg.innerHTML='<span class="dim">$ ./ledger — machine booted, ledger.db open</span>\n';
+  vd.className='verdict'; vd.textContent=''; renderLab();
+}
+bW.onclick=function(){ lab.w1=true; logLine('write() → 13 bytes copied to page cache. Returned: success.',''); logLine('  (disk has seen nothing yet)','dim'); renderLab(); };
+bF.onclick=function(){ lab.fs=true; logLine('fsync(fd) → dirty pages written out, journal txn committed,','ok'); logLine('  FLUSH issued to device, device confirmed. PAYMENT is durable.','ok');
+  zC.querySelectorAll('.blk'); renderLab(); /* cache copy of PAYMENT now clean; keep simple visual */
+  zC.innerHTML = lab.w2? blk('REFUND $500') : '<span class="empty">clean — flushed</span>'; };
+bW2.onclick=function(){ lab.w2=true; logLine('write() → REFUND copied to page cache. Returned: success.',''); logLine('  (nobody fsynced this one…)','dim'); renderLab(); };
+bC.onclick=function(){
+  lab.crashed=true; document.querySelector('.card').classList.remove('flash'); void document.querySelector('.card').offsetWidth; document.querySelector('.card').classList.add('flash');
+  logLine('⚡ POWER LOST. RAM contents gone. Page cache: gone.','bad');
+  logLine('… rebooting … ext4 recovery replays the journal …','dim');
+  var after='';
+  if(lab.fs) after+=blk('PAYMENT $500','on-disk');
+  if(lab.w2) logLine('REFUND was only in RAM → lost forever.','bad');
+  zA.innerHTML= after||'<span class="empty">ledger.db is empty — PAYMENT never reached disk</span>';
+  renderLab();
+  vd.classList.add('show');
+  if(lab.fs && lab.w2){ vd.className='verdict show lose'; vd.textContent='Result: PAYMENT survived, REFUND did not. Both write() calls returned “success.” The only difference between them was one fsync. If the app had acknowledged the refund to a customer, that acknowledgement was a lie.'; }
+  else if(lab.fs){ vd.className='verdict show win'; vd.textContent='Result: PAYMENT survived the crash. fsync did exactly the job it promises — this is the happy path every durable system is built on.'; }
+  else { vd.className='verdict show lose'; vd.textContent='Result: PAYMENT is gone — even though write() returned success and the app may have told the customer “paid.” No fsync, no durability. This is the bug.'; }
+};
+document.getElementById('bReset').onclick=resetLab;
+resetLab();
+
+/* ---------- Section 4: journaling modes ---------- */
+var MODES=[
+ {id:'ordered',name:'data=ordered',def:true,desc:'Metadata journaled; file data forced to disk before the metadata that points to it commits.',safe:85,speed:65,det:'The default, and the right default. After a crash the file system is consistent AND a file can never point at stale garbage blocks from a deleted file — data lands first, then the pointer. You can still lose the last few seconds of un-fsynced data, but you will never see corruption or stale data from another file.'},
+ {id:'writeback',name:'data=writeback',desc:'Metadata journaled; data written whenever. Fastest of the journaled modes.',safe:45,speed:90,det:'After a crash, metadata can be replayed pointing at blocks whose new data never landed — so a file can reappear at its new size filled with stale data from previously deleted files. That is both a correctness bug and an information-leak. Speed is real, but almost no one should choose this for data they care about.'},
+ {id:'journal',name:'data=journal',desc:'Everything — data and metadata — goes through the journal first. Slowest.',safe:98,speed:30,det:'Every write is written twice (journal, then final location), which is why it is slow — but after a crash, committed transactions replay completely, data included. Occasionally used for small, fsync-heavy workloads (mail queues) where the journal device is fast. It still does not replace fsync: an uncommitted transaction is discarded.'}
+];
+var mg=document.getElementById('modeGrid'), md=document.getElementById('modeDetail');
+MODES.forEach(function(m){
+  var b=document.createElement('button'); b.className='mode'+(m.def?' sel':''); b.setAttribute('data-m',m.id);
+  b.innerHTML='<b>'+m.name+'</b>'+(m.def?' <span class="pill" style="padding:2px 8px;font-size:11px">DEFAULT</span>':'')+'<p>'+m.desc+'</p>';
+  b.onclick=function(){ document.querySelectorAll('.mode').forEach(function(e){e.classList.remove('sel')}); b.classList.add('sel'); showMode(m); };
+  mg.appendChild(b);
+});
+function showMode(m){
+  md.innerHTML='<label class="ml">Crash safety</label><div class="meter"><i style="width:'+m.safe+'%"></i></div>'+
+  '<label class="ml">Throughput</label><div class="meter risk"><i style="width:'+m.speed+'%"></i></div><p style="margin:8px 0 0">'+m.det+'</p>';
+}
+showMode(MODES[0]);
+
+/* ---------- Section 6: rename stepper ---------- */
+var RSTEPS=[
+ {t:'Write tmp',h:'1 · Write the new contents to a temp file',b:'<p><code>fd = open("config.tmp")</code> → <code>write(fd, new_config)</code></p><p>The live file <code>config.json</code> is untouched. If we wrote directly to it and crashed mid-write, readers would see a torn half-old, half-new file. The temp file must be <b>in the same directory</b> — rename is only atomic within one file system.</p>',crash:'Crash here: config.json still holds the complete OLD version. config.tmp is orphaned garbage. Nothing lost, nothing corrupted. ✓ Safe.'},
+ {t:'fsync tmp',h:'2 · fsync the temp file',b:'<p><code>fsync(fd); close(fd)</code></p><p>The new contents are now on persistent media — <em>before</em> any name points at them. This ordering is the entire trick: <b>data first, pointer second.</b> Skip it, and the rename in the next step can become durable while the data it names is still in RAM.</p>',crash:'Crash here: same as step 1 — old config intact, durable temp file orphaned. ✓ Safe.'},
+ {t:'rename()',h:'3 · rename("config.tmp", "config.json")',b:'<p><code>rename()</code> is atomic: at every instant, the name <code>config.json</code> refers to either the complete old inode or the complete new one. There is no moment where the file is half-renamed — VFS swaps the directory entry as one operation.</p><p>But atomic ≠ durable: right now this rename itself only exists in the page cache.</p>',crash:'Crash here: the rename may or may not have reached disk. You reboot to EITHER the old config OR the new config — both complete. Atomicity held. ✓ Safe (but which one you get is a coin flip).'},
+ {t:'fsync dir',h:'4 · fsync the directory',b:'<p><code>dfd = open("."); fsync(dfd)</code></p><p>Now the rename itself is durable. After this call returns, the NEW config survives power loss — guaranteed, not probabilistically.</p><p>This is the step real software forgot for years, because “fsync the directory” feels wrong. Directories are files; their changes need flushing like any other.</p>',crash:'Crash here: new config, complete and durable. The replace fully succeeded. ✓ Safe — and now it is promised.'}
+];
+var ri=0, rDots=document.getElementById('renameDots'), rBody=document.getElementById('renameBody'), rV=document.getElementById('renameVerdict');
+RSTEPS.forEach(function(s,i){ var d=document.createElement('div'); d.className='stepdot'; d.textContent=(i+1)+' · '+s.t; rDots.appendChild(d); });
+function showStep(){
+  rBody.innerHTML='<h3>'+RSTEPS[ri].h+'</h3>'+RSTEPS[ri].b;
+  rDots.querySelectorAll('.stepdot').forEach(function(d,i){ d.className='stepdot'+(i<ri?' done':i===ri?' on':''); });
+  document.getElementById('rPrev').disabled = ri===0;
+  document.getElementById('rNext').disabled = ri===RSTEPS.length-1;
+  rV.className='verdict'; rV.textContent='';
+}
+document.getElementById('rNext').onclick=function(){ if(ri<RSTEPS.length-1){ri++; showStep();} };
+document.getElementById('rPrev').onclick=function(){ if(ri>0){ri--; showStep();} };
+document.getElementById('rCrash').onclick=function(){ rV.className='verdict show win'; rV.textContent='⚡ '+RSTEPS[ri].crash; };
+showStep();
+
+/* ---------- Section 7: practice checkers (structural, in-page) ---------- */
+function runTests(n){
+  var code=document.getElementById('code'+n).value;
+  var res=document.getElementById('res'+n); var tests=[];
+  function has(re){ return re.test(code); }
+  function idx(re){ var m=code.search(re); return m; }
+  if(n===1){
+    tests=[
+     ['Opens the file for appending/creating (os.open + O_APPEND or open(..., "a"))', has(/O_APPEND/)||/open\([^)]*["']a/.test(code)],
+     ['Actually writes the record (os.write / .write() present)', has(/os\.write\(|\.write\(/)],
+     ['Handles partial writes (a loop around the write)', has(/while/) && has(/os\.write\(|\.write\(/)],
+     ['Calls fsync on the file before returning', has(/fsync\(/)],
+     ['Fsyncs the parent directory when creating (directory fsync present)', (code.match(/fsync\(/g)||[]).length>=2 || has(/O_DIRECTORY/)]
+    ];
+  } else {
+    var iFsync=idx(/fsync\(/), iRen=idx(/os\.replace\(|os\.rename\(/);
+    tests=[
+     ['Writes to a temp file (mkstemp / tmp name), not directly to path', has(/mkstemp|tmp|\.tmp/)],
+     ['Fsyncs the temp file', has(/fsync\(/)],
+     ['Renames with os.replace / os.rename', iRen>=0],
+     ['Order: first fsync comes BEFORE the rename', iFsync>=0 && iRen>=0 && iFsync<iRen],
+     ['Fsyncs the directory AFTER the rename (a later fsync exists)', iRen>=0 && idx(/fsync\(/g)>=0 && code.slice(iRen).indexOf('fsync(')>=0]
+    ];
+  }
+  var pass=tests.filter(function(t){return t[1]}).length;
+  res.innerHTML=tests.map(function(t){ return '<div class="'+(t[1]?'pass':'fail')+'">'+(t[1]?'✓ PASS':'✗ FAIL')+' — '+t[0]+'</div>'; }).join('')+
+    '<div class="'+(pass===tests.length?'pass':'fail')+'"><b>'+pass+' / '+tests.length+' checks passed</b>'+(pass===tests.length?' — structure looks right. Now run it locally and kill power (or the VM) mid-test to prove it.':' — fix the failing checks above; the order of calls is usually the issue.')+'</div>';
+  res.classList.add('show');
+}
+document.querySelectorAll('[data-run]').forEach(function(b){ b.onclick=function(){ runTests(+b.getAttribute('data-run')); }; });
+document.querySelectorAll('[data-sol]').forEach(function(b){ b.onclick=function(){ document.getElementById('sol'+b.getAttribute('data-sol')).classList.toggle('open'); }; });
+
+/* ---------- Section 8: quiz ---------- */
+var QUIZ=[
+ ['Your service writes a record, gets success from write(), replies 200 to the client, then the host loses power. The record is gone. Who is at fault?','The service. write() only promised the page cache. Without an fsync (or O_SYNC / a storage engine that fsyncs for you) before replying, the 200 was never a durability promise the system could keep.'],
+ ['You fsynced the file after creating it, but after a crash the file doesn\'t exist at all. What did you miss?','fsync on the directory. Creating a file changes the directory; that change has its own dirty pages. fsync(file) flushes the file\'s data and metadata — the directory entry needs fsync(dir_fd).'],
+ ['What does fdatasync give up vs fsync, and when is that safe?','It skips metadata updates that don\'t affect reading data back — mainly mtime. Size and allocation changes are still flushed. Safe when you don\'t depend on timestamps surviving a crash — typical for WAL/data appends, which is why databases prefer it.'],
+ ['A teammate proposes dropping fsync because “we have 3 replicas.” When are they right, and when does it blow up?','Replication can substitute for local fsync only if replicas are on independent failure domains AND the ack protocol waits for enough of them (Kafka\'s design). It blows up under correlated failure — same rack power, same AZ event, simultaneous restart — and during the window before replication happens. Most systems do both: fsync locally, replicate remotely.'],
+ ['In ext4 data=ordered (the default), what exactly does the journal contain, and what guarantee follows?','Metadata only — but data blocks are forced out before the metadata transaction commits. So after a crash: the file system is consistent, and no file points at unwritten/stale blocks. Un-fsynced recent data can still be lost; it just can\'t come back as garbage.']
+];
+var qz=document.getElementById('quiz');
+QUIZ.forEach(function(q,i){
+  var d=document.createElement('div'); d.className='q';
+  d.innerHTML='<p>Q'+(i+1)+'. '+q[0]+'</p><button class="btn">Reveal answer</button><div class="ans">'+q[1]+'</div>';
+  d.querySelector('button').onclick=function(){ d.querySelector('.ans').classList.toggle('open'); };
+  qz.appendChild(d);
+});
+</script>
+</body>
+</html>
